@@ -139,6 +139,8 @@ add_custom_command(OUTPUT ${_glsl_embedded}
           ${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_glsl.cmake
   COMMENT "Embedding GLSL shaders")
 add_executable(pixelspy src/pixelspy_main.cpp src/native_gl.cpp
+                   src/image_widget_gl.h src/shader_compile.h
+                   src/shader_source.h
                    src/ui/vimage.ui ${_glsl_embedded})
 target_compile_definitions(pixelspy PRIVATE
   $<$<CONFIG:Release>:PIXELSPY_EMBED_SHADERS>)
