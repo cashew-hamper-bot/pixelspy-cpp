@@ -69,6 +69,11 @@ ExternalProject_Add(libjpeg_turbo_external
     -DWITH_TURBOJPEG=OFF
     -DCMAKE_ASM_NASM_COMPILER=${NASM_EXECUTABLE}
   BUILD_BYPRODUCTS ${_jpeg_static_lib}
+  # Quiet rebuilds: logs to files, shown only on failure.
+  LOG_CONFIGURE TRUE
+  LOG_BUILD TRUE
+  LOG_INSTALL TRUE
+  LOG_OUTPUT_ON_FAILURE TRUE
 )
 
 # Import the built static library as JPEG::JPEG so the rest of

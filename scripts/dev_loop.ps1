@@ -17,6 +17,7 @@ param(
 )
 
 $ErrorActionPreference = "Continue"
+$PSNativeCommandUseErrorActionPreference = $false
 $repo = Split-Path -Parent $PSScriptRoot
 Set-Location $repo
 $log = @()
@@ -41,7 +42,9 @@ Step "cmake build $Target $Config" {
 }
 $exe = "build_cmake\$Config\$Target.exe"
 $env:PIXELSPY_EXIT_AFTER_FIRST_LIGHT = "1"
-Step "run $exe $Image" { & $exe $Image }
+# cmd /c so stderr waypoints are plain text, not PowerShell
+# NativeCommandError records.
+Step "run $exe $Image" { cmd /c "$exe $Image 2>&1" }
 Remove-Item Env:PIXELSPY_EXIT_AFTER_FIRST_LIGHT
 
 $log | Set-Clipboard
