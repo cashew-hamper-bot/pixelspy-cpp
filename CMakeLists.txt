@@ -105,6 +105,9 @@ list(APPEND CMAKE_PREFIX_PATH ${_qt_prefixes})
 find_package(Qt6 COMPONENTS Widgets OpenGLWidgets Gui OpenGL)
 if(Qt6_FOUND)
   set(CMAKE_AUTOMOC ON)
+  # uic: ui/*.ui -> ui_*.h in the build dir, generated code.
+  set(CMAKE_AUTOUIC ON)
+  set(CMAKE_AUTOUIC_SEARCH_PATHS ${CMAKE_CURRENT_SOURCE_DIR}/ui)
   add_executable(pixelspy_qt_load src/qt_main.cpp)
   target_link_libraries(pixelspy_qt_load PRIVATE jpeg_load Qt6::Widgets)
   add_executable(pixelspy_gl_load src/gl_main.cpp)
@@ -122,7 +125,8 @@ if(Qt6_FOUND)
     endif()
     # The app itself: fastest first light, structure bolted on
     # after, never intercepting the load flow.
-    add_executable(pixelspy src/pixelspy_main.cpp src/native_gl.cpp)
+    add_executable(pixelspy src/pixelspy_main.cpp src/native_gl.cpp
+                   ui/vimage.ui)
     target_link_libraries(pixelspy PRIVATE jpeg_load
                           Qt6::Widgets Qt6::OpenGLWidgets
                           OpenGL::GL)
