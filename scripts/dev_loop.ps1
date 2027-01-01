@@ -52,7 +52,7 @@ if ($Plugins) { $env:QT_DEBUG_PLUGINS = "1" }
 if ($Preload) { $env:PIXELSPY_PRELOAD_QT = "1" }
 if ($PlatformEnv) { $env:QT_QPA_PLATFORM = "windows" }
 Step "run $exe $Image" "$exe $Image"
-Remove-Item Env:PIXELSPY_EXIT_AFTER_FIRST_LIGHT
+Remove-Item Env:PIXELSPY_EXIT_AFTER_FIRST_LIGHT -ErrorAction SilentlyContinue
 
 if ($LogFile) {
     $log | Out-File -Append -Encoding utf8 $LogFile
