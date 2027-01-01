@@ -204,7 +204,7 @@ RawGl load_raw_gl() {
 
 int main(int argc, char** argv) {
     g_entry = Clock::now();
-    std::setvbuf(stderr, nullptr, _IONBF, 0);
+    std::setvbuf(stderr, nullptr, _IONBF, BUFSIZ);
     const char* path = argc > 1 ? argv[1] : nullptr;
     const bool exit_after_first_light =
         std::getenv("PIXELSPY_EXIT_AFTER_FIRST_LIGHT") != nullptr;
