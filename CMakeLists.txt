@@ -146,6 +146,11 @@ target_compile_definitions(pixelspy PRIVATE
   $<$<CONFIG:Release>:PIXELSPY_EMBED_SHADERS>)
 target_include_directories(pixelspy PRIVATE
   ${CMAKE_CURRENT_BINARY_DIR})
+# Qt plugin dir for loader-thread preload experiment.
+get_target_property(_qmake Qt6::qmake IMPORTED_LOCATION)
+get_filename_component(_qt_bin ${_qmake} DIRECTORY)
+target_compile_definitions(pixelspy PRIVATE
+  PIXELSPY_QT_PLUGIN_DIR="${_qt_bin}/../plugins")
     target_link_libraries(pixelspy PRIVATE jpeg_load
                           Qt6::Widgets Qt6::OpenGLWidgets
                           OpenGL::GL)
