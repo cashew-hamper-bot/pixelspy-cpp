@@ -32,6 +32,7 @@ import sys
 import time
 from ctypes import wintypes
 
+DEBUG = False
 user32 = ctypes.windll.user32
 gdi32 = ctypes.windll.gdi32
 
@@ -54,7 +55,7 @@ def visible_windows_for_pid(pid):
     return found
 
 
-def centre_pixels_vary(rect):
+def sample_colours(rect):
     """Sample a 32x32 patch at window centre; True if not uniform."""
     # Sample a grid across the whole window: a face-centre patch
     # can be near-uniform even when the image is fully painted.
@@ -66,7 +67,7 @@ def centre_pixels_vary(rect):
                 x = int(rect.left + (rect.right - rect.left) * fx)
                 y = int(rect.top + (rect.bottom - rect.top) * fy)
                 colours.add(gdi32.GetPixel(hdc, x, y))
-        return len(colours) > 4
+        return colours
     finally:
         user32.ReleaseDC(0, hdc)
 
@@ -83,6 +84,7 @@ def time_one(command, timeout=30.0):
             stderr_lines.append(line.rstrip())
     threading.Thread(target=drain, daemon=True).start()
     window_at = None
+    last_debug = -1000.0
     try:
         while time.perf_counter() - t0 < timeout:
             if proc.poll() is not None and window_at is None:
@@ -92,8 +94,16 @@ def time_one(command, timeout=30.0):
             for _hwnd, rect in visible_windows_for_pid(proc.pid):
                 if window_at is None:
                     window_at = (time.perf_counter() - t0) * 1000
-                if centre_pixels_vary(rect):
-                    return window_at, (time.perf_counter() - t0) * 1000, stderr_lines
+                colours = sample_colours(rect)
+                now = (time.perf_counter() - t0) * 1000
+                if DEBUG and now - last_debug > 100:
+                    last_debug = now
+                    print(f"  t={now:.0f} rect=({rect.left},{rect.top})"
+                          f"-({rect.right},{rect.bottom}) "
+                          f"colours={len(colours)} "
+                          f"{sorted(hex(c) for c in colours)[:6]}")
+                if len(colours) > 4:
+                    return window_at, now, stderr_lines
             time.sleep(0.002)
         return window_at, None, stderr_lines
     finally:
@@ -108,8 +118,11 @@ def time_one(command, timeout=30.0):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--runs", type=int, default=5)
+    parser.add_argument("--debug-colours", action="store_true")
     parser.add_argument("command", nargs=argparse.REMAINDER)
     args = parser.parse_args()
+    global DEBUG
+    DEBUG = args.debug_colours
     command = args.command[1:] if args.command[:1] == ["--"] \
         else args.command
     if not command:
