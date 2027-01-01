@@ -66,6 +66,7 @@ RawGl load_raw_gl();
 #include <QtGui/qguiapplication_platform.h>
 #include <QtGui/qopenglcontext_platform.h>
 #define WIN32_LEAN_AND_MEAN
+#define NOMINMAX  // windows.h min/max macros break std::min
 #include <windows.h>
 #endif
 
