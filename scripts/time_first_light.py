@@ -83,14 +83,14 @@ def time_one(command, timeout=30.0):
             if proc.poll() is not None and window_at is None:
                 # App exited before painting (or self-exited after
                 # first light faster than we polled).
-                return None, (time.perf_counter() - t0) * 1000
+                return None, (time.perf_counter() - t0) * 1000, stderr_lines
             for _hwnd, rect in visible_windows_for_pid(proc.pid):
                 if window_at is None:
                     window_at = (time.perf_counter() - t0) * 1000
                 if centre_pixels_vary(rect):
-                    return window_at, (time.perf_counter() - t0) * 1000
+                    return window_at, (time.perf_counter() - t0) * 1000, stderr_lines
             time.sleep(0.002)
-        return window_at, None
+        return window_at, None, stderr_lines
     finally:
         if proc.poll() is None:
             proc.terminate()
@@ -112,7 +112,7 @@ def main():
     print("command:", " ".join(command))
     lights = []
     for i in range(args.runs):
-        window_at, light_at = time_one(command)
+        window_at, light_at, stderr_lines = time_one(command)
         print(f"run {i + 1}: window "
               f"{window_at and round(window_at)} ms, first light "
               f"{light_at and round(light_at)} ms")
