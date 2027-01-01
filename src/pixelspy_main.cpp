@@ -98,6 +98,7 @@ signals:
 
 protected:
     void initializeGL() override {
+        mark("initializeGL entered");
         auto* gl = QOpenGLVersionFunctionsFactory::get<
             QOpenGLFunctions_3_3_Core>(context());
         const char* vertex_src =
@@ -136,7 +137,7 @@ protected:
         gl->glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0,
                                   nullptr);
         gl->glEnableVertexAttribArray(0);
-        mark("widget initializeGL");
+        mark("initializeGL: shaders+vao done");
     }
 
     void paintGL() override {

@@ -97,7 +97,7 @@ target_link_libraries(pixelspy_load_jpeg PRIVATE jpeg_load)
 file(GLOB _qt_prefixes
   "C:/Qt/6.*/msvc2022_64" "O:/Qt/6.*/msvc2022_64")
 list(APPEND CMAKE_PREFIX_PATH ${_qt_prefixes})
-find_package(Qt6 COMPONENTS Widgets OpenGLWidgets)
+find_package(Qt6 COMPONENTS Widgets OpenGLWidgets Gui OpenGL)
 if(Qt6_FOUND)
   set(CMAKE_AUTOMOC ON)
   add_executable(pixelspy_qt_load src/qt_main.cpp)
@@ -123,6 +123,15 @@ if(Qt6_FOUND)
                           OpenGL::GL)
     if(UNIX AND NOT APPLE)
       target_link_libraries(pixelspy PRIVATE X11)
+    endif()
+    # A/B variant: QGuiApplication + QOpenGLWindow, no Widgets.
+    # First light only; structure bolts on after.
+    add_executable(pixelspy_fast src/pixelspy_fast_main.cpp
+                   src/native_gl.cpp)
+    target_link_libraries(pixelspy_fast PRIVATE jpeg_load
+                          Qt6::Gui Qt6::OpenGL OpenGL::GL)
+    if(UNIX AND NOT APPLE)
+      target_link_libraries(pixelspy_fast PRIVATE X11)
     endif()
   endif()
 else()
