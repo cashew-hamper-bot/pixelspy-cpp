@@ -107,7 +107,7 @@ if(Qt6_FOUND)
   set(CMAKE_AUTOMOC ON)
   # uic: ui/*.ui -> ui_*.h in the build dir, generated code.
   set(CMAKE_AUTOUIC ON)
-  set(CMAKE_AUTOUIC_SEARCH_PATHS ${CMAKE_CURRENT_SOURCE_DIR}/ui)
+  set(CMAKE_AUTOUIC_SEARCH_PATHS ${CMAKE_CURRENT_SOURCE_DIR}/src/ui)
   add_executable(pixelspy_qt_load src/qt_main.cpp)
   target_link_libraries(pixelspy_qt_load PRIVATE jpeg_load Qt6::Widgets)
   add_executable(pixelspy_gl_load src/gl_main.cpp)
@@ -128,18 +128,18 @@ if(Qt6_FOUND)
     # Embedded GLSL for release: generated header from glsl/*,
 # same files dev builds read from disk.
 file(GLOB _glsl_files CONFIGURE_DEPENDS
-     ${CMAKE_CURRENT_SOURCE_DIR}/glsl/*.vert
-     ${CMAKE_CURRENT_SOURCE_DIR}/glsl/*.frag)
+     ${CMAKE_CURRENT_SOURCE_DIR}/src/glsl/*.vert
+     ${CMAKE_CURRENT_SOURCE_DIR}/src/glsl/*.frag)
 set(_glsl_embedded ${CMAKE_CURRENT_BINARY_DIR}/glsl_embedded.h)
 add_custom_command(OUTPUT ${_glsl_embedded}
   COMMAND ${CMAKE_COMMAND} -DOUT=${_glsl_embedded}
-          -DGLSL_DIR=${CMAKE_CURRENT_SOURCE_DIR}/glsl
+          -DGLSL_DIR=${CMAKE_CURRENT_SOURCE_DIR}/src/glsl
           -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_glsl.cmake
   DEPENDS ${_glsl_files}
           ${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_glsl.cmake
   COMMENT "Embedding GLSL shaders")
 add_executable(pixelspy src/pixelspy_main.cpp src/native_gl.cpp
-                   ui/vimage.ui ${_glsl_embedded})
+                   src/ui/vimage.ui ${_glsl_embedded})
 target_compile_definitions(pixelspy PRIVATE
   $<$<CONFIG:Release>:PIXELSPY_EMBED_SHADERS>)
 target_include_directories(pixelspy PRIVATE

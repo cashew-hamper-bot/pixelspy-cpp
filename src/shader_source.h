@@ -20,9 +20,9 @@ inline QString shader_source(const char* name) {
     return {};
 #else
     const QStringList roots = {
-        QStringLiteral("glsl/"),
-        QCoreApplication::applicationDirPath() + "/glsl/",
-        QCoreApplication::applicationDirPath() + "/../../glsl/",
+        QStringLiteral("src/glsl/"),
+        QCoreApplication::applicationDirPath() + "/src/glsl/",
+        QCoreApplication::applicationDirPath() + "/../../src/glsl/",
     };
     for (const QString& root : roots) {
         QFile f(root + name);

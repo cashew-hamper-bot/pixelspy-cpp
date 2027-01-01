@@ -24,6 +24,8 @@ using pixelspy_timing::mark;
 class ImageWidgetGL : public QOpenGLWidget {
     Q_OBJECT
 public:
+    explicit ImageWidgetGL(QWidget* parent = nullptr)
+        : QOpenGLWidget(parent) {}
     void set_texture(unsigned int texture, int w, int h) {
         texture_ = texture; image_w_ = w; image_h_ = h;
         update();

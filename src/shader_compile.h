@@ -62,7 +62,7 @@ inline GLuint compile_shader(QOpenGLFunctions_4_1_Core* gl,
         if (m.hasMatch()) {
             int idx = m.captured(1).toInt();
             if (idx >= 0 && idx < file_names.size()) {
-                emit_vs_error("glsl/" + file_names[idx],
+                emit_vs_error("src/glsl/" + file_names[idx],
                               m.captured(2).toInt(),
                               m.captured(3) + ": " +
                                   m.captured(4).trimmed());
@@ -74,7 +74,7 @@ inline GLuint compile_shader(QOpenGLFunctions_4_1_Core* gl,
         if (m.hasMatch()) {
             int idx = m.captured(1).toInt();
             if (idx >= 0 && idx < file_names.size()) {
-                emit_vs_error("glsl/" + file_names[idx],
+                emit_vs_error("src/glsl/" + file_names[idx],
                               m.captured(2).toInt(),
                               m.captured(3).trimmed());
                 matched = true;
