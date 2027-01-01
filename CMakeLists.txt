@@ -13,23 +13,70 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
 endif()
 
-# libjpeg paths exposed as non-advanced variables: visible and
-# editable in cmake-gui without toggling "Advanced".
-find_package(JPEG REQUIRED)
-foreach(_jpeg_var JPEG_INCLUDE_DIR JPEG_LIBRARY)
-  if(DEFINED CACHE{${_jpeg_var}})
-    set_property(CACHE ${_jpeg_var} PROPERTY ADVANCED OFF)
-  endif()
-endforeach()
+# NASM is required: libjpeg-turbo's SIMD (the fast decode this
+# project exists to measure) is written in NASM assembly.  Without
+# it the build would silently fall back to slow C routines, so
+# absence is a configure-time failure, not a warning.
+find_program(NASM_EXECUTABLE
+  NAMES nasm nasm.exe
+  HINTS
+    "$ENV{ProgramFiles}/NASM"
+    "$ENV{ProgramFiles\(x86\)}/NASM"
+  DOC "Path to the NASM assembler, required for libjpeg-turbo SIMD"
+)
+if(NOT NASM_EXECUTABLE)
+  message(FATAL_ERROR
+    "NASM not found.  libjpeg-turbo SIMD requires NASM; "
+    "install it (https://www.nasm.us/) or set NASM_EXECUTABLE "
+    "to its full path.")
+endif()
+message(STATUS "Found NASM: ${NASM_EXECUTABLE}")
+# Expose as a non-advanced variable, visible in cmake-gui.
+set_property(CACHE NASM_EXECUTABLE PROPERTY ADVANCED OFF)
 
-add_library(jpeg_load STATIC src/jpeg_load.cpp)
-target_link_libraries(jpeg_load PUBLIC JPEG::JPEG)
+## Build our own libjpeg-turbo, pinned, static, SIMD mandatory.
+# libjpeg-turbo refuses add_subdirectory()/FetchContent
+# integration; ExternalProject_Add is its sanctioned route.
+include(ExternalProject)
+
+set(LIBJPEG_TURBO_INSTALL_DIR
+    "${CMAKE_BINARY_DIR}/libjpeg-turbo-install")
+
+ExternalProject_Add(libjpeg_turbo_external
+  GIT_REPOSITORY https://github.com/libjpeg-turbo/libjpeg-turbo.git
+  GIT_TAG        3.1.2   # pinned; bump deliberately
+  GIT_SHALLOW    TRUE
+  CMAKE_ARGS
+    -DCMAKE_BUILD_TYPE=${CMAKE_BUILD_TYPE}
+    -DCMAKE_INSTALL_PREFIX=${LIBJPEG_TURBO_INSTALL_DIR}
+    -DENABLE_STATIC=ON
+    -DENABLE_SHARED=OFF
+    -DWITH_SIMD=ON
+    -DWITH_TURBOJPEG=OFF
+    -DCMAKE_ASM_NASM_COMPILER=${NASM_EXECUTABLE}
+  BUILD_BYPRODUCTS
+    ${LIBJPEG_TURBO_INSTALL_DIR}/lib/jpeg-static.lib
+)
+
+# Import the built static library as JPEG::JPEG so the rest of
+# the build never knows how libjpeg arrived.
+add_library(JPEG::JPEG STATIC IMPORTED GLOBAL)
+add_dependencies(JPEG::JPEG libjpeg_turbo_external)
+set_target_properties(JPEG::JPEG PROPERTIES
+  IMPORTED_LOCATION
+    ${LIBJPEG_TURBO_INSTALL_DIR}/lib/jpeg-static.lib
+  INTERFACE_INCLUDE_DIRECTORIES
+    ${LIBJPEG_TURBO_INSTALL_DIR}/include
+)
 
 add_executable(pixelspy_load_jpeg src/main.cpp)
 target_link_libraries(pixelspy_load_jpeg PRIVATE jpeg_load)
 
 # Piece 2: QApplication + loader QThread.  Optional so piece 1
 # builds without Qt installed.
+file(GLOB _qt_prefixes "C:/Qt/6.*/msvc2022_64" "O:/Qt/6.*/msvc2022_64")
+list(APPEND CMAKE_PREFIX_PATH ${_qt_prefixes})
+
 find_package(Qt6 COMPONENTS Widgets OpenGLWidgets)
 if(Qt6_FOUND)
   set(CMAKE_AUTOMOC ON)
@@ -57,6 +104,20 @@ if(MSVC)
 else()
   target_compile_options(pixelspy_load_jpeg PRIVATE -O3 -Wall -Wextra)
 endif()
+
+set_property(CACHE QT_ADDITIONAL_HOST_PACKAGES_PREFIX_PATH PROPERTY ADVANCED ON)
+set_property(CACHE QT_ADDITIONAL_PACKAGES_PREFIX_PATH PROPERTY ADVANCED ON)
+set_property(CACHE Qt6CoreTools_DIR PROPERTY ADVANCED ON)
+set_property(CACHE Qt6Core_DIR PROPERTY ADVANCED ON)
+set_property(CACHE Qt6EntryPointPrivate_DIR PROPERTY ADVANCED ON)
+set_property(CACHE Qt6GuiTools_DIR PROPERTY ADVANCED ON)
+set_property(CACHE Qt6Gui_DIR PROPERTY ADVANCED ON)
+set_property(CACHE Qt6OpenGLWidgets_DIR PROPERTY ADVANCED ON)
+set_property(CACHE Qt6OpenGL_DIR PROPERTY ADVANCED ON)
+set_property(CACHE Qt6WidgetsTools_DIR PROPERTY ADVANCED ON)
+set_property(CACHE Qt6Widgets_DIR PROPERTY ADVANCED ON)
+set_property(CACHE Qt6ZlibPrivate_DIR PROPERTY ADVANCED ON)
+set_property(CACHE WINDEPLOYQT_EXECUTABLE PROPERTY ADVANCED ON)
 
 enable_testing()
 find_package(Python3 COMPONENTS Interpreter)
