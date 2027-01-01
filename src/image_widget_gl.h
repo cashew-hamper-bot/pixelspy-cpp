@@ -4,6 +4,7 @@
 #include <QOpenGLWidget>
 #include <QOpenGLFunctions_4_1_Core>
 #include <QOpenGLVersionFunctionsFactory>
+#include "shader_compile.h"
 #include <algorithm>
 #include <cstdio>
 #include <chrono>
@@ -35,30 +36,11 @@ protected:
         mark("initializeGL entered");
         auto* gl = QOpenGLVersionFunctionsFactory::get<
             QOpenGLFunctions_4_1_Core>(context());
-        const char* vertex_src =
-            "#version 330 core\n"
-            "layout(location=0) in vec2 pos;\n"
-            "out vec2 uv;\n"
-            "void main(){ uv = pos*0.5+0.5; "
-            "gl_Position = vec4(pos,0.0,1.0); }\n";
-        const char* fragment_src =
-            "#version 330 core\n"
-            "in vec2 uv;\n"
-            "uniform sampler2D tex;\n"
-            "out vec4 color;\n"
-            "void main(){ color = texture(tex, vec2(uv.x, 1.0-uv.y));"
-            " }\n";
-        auto compile = [&](GLenum type, const char* src) {
-            GLuint shader = gl->glCreateShader(type);
-            gl->glShaderSource(shader, 1, &src, nullptr);
-            gl->glCompileShader(shader);
-            return shader;
-        };
         program_ = gl->glCreateProgram();
-        gl->glAttachShader(program_,
-                           compile(GL_VERTEX_SHADER, vertex_src));
-        gl->glAttachShader(program_,
-                           compile(GL_FRAGMENT_SHADER, fragment_src));
+        gl->glAttachShader(program_, compile_shader(
+            gl, {"letterbox.vert"}, GL_VERTEX_SHADER));
+        gl->glAttachShader(program_, compile_shader(
+            gl, {"letterbox.frag"}, GL_FRAGMENT_SHADER));
         gl->glLinkProgram(program_);
         const float quad[] = {-1, -1, 1, -1, -1, 1, 1, 1};
         gl->glGenVertexArrays(1, &vao_);
