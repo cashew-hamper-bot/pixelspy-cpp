@@ -77,8 +77,12 @@ void native_gl_done_current(NativeGlContext& ctx) {
 
 #elif defined(_WIN32)
 
+#ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
 #define NOMINMAX  // windows.h min/max macros break std::min
+#endif
 #include <windows.h>
 #include <GL/gl.h>
 

@@ -66,8 +66,12 @@ RawGl load_raw_gl();
 #elif defined(_WIN32)
 #include <QtGui/qguiapplication_platform.h>
 #include <QtGui/qopenglcontext_platform.h>
+#ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
 #define NOMINMAX  // windows.h min/max macros break std::min
+#endif
 #include <windows.h>
 #endif
 
@@ -300,7 +304,7 @@ int main(int argc, char** argv) {
     if (!loader_ok) return 1;
     if (!path) {
         ImageWindow widget;
-        widget.setWindowTitle("PixelSpy");
+        widget.setTitle("PixelSpy");
         widget.resize(800, 600);
         widget.show();
         mark("first light (no image)");
@@ -317,7 +321,6 @@ int main(int argc, char** argv) {
         QOpenGLContext::globalShareContext();
     ImageWindow widget;
     widget.resize(517, 606);
-    widget.setShareContext(QOpenGLContext::globalShareContext());
     // Widget context shares with the adopted native context via
     // the global share group: make adopted the global share.
     // (AA_ShareOpenGLContexts + setShareContext on a context that
@@ -331,9 +334,9 @@ int main(int argc, char** argv) {
     }
     mark("main QOpenGLContext in share group");
 
-    widget.setWindowTitle(
+    widget.setTitle(
         QString("PixelSpy - %1").arg(QString::fromLocal8Bit(path)));
-    QObject::connect(&widget, &ImageWidget::painted, &app, [&] {
+    QObject::connect(&widget, &ImageWindow::painted, &app, [&] {
         mark("first light");
         if (exit_after_first_light) app.exit(0);
     }, Qt::QueuedConnection);
