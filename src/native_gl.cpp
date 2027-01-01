@@ -38,8 +38,8 @@ NativeGlContext native_gl_create_and_make_current(
         std::fprintf(stderr, "GLX FBConfig/attribs unavailable\n");
         return result;
     }
-    int context_attrs[] = {GLX_CONTEXT_MAJOR_VERSION_ARB, 3,
-                           GLX_CONTEXT_MINOR_VERSION_ARB, 3,
+    int context_attrs[] = {GLX_CONTEXT_MAJOR_VERSION_ARB, 4,
+                           GLX_CONTEXT_MINOR_VERSION_ARB, 1,
                            GLX_CONTEXT_PROFILE_MASK_ARB,
                            GLX_CONTEXT_CORE_PROFILE_BIT_ARB, None};
     GLXContext context = create_attribs(
@@ -122,8 +122,8 @@ NativeGlContext native_gl_create_and_make_current(
     const int WGL_CONTEXT_MINOR_VERSION_ARB = 0x2092;
     const int WGL_CONTEXT_PROFILE_MASK_ARB = 0x9126;
     const int WGL_CONTEXT_CORE_PROFILE_BIT_ARB = 0x00000001;
-    int attrs[] = {WGL_CONTEXT_MAJOR_VERSION_ARB, 3,
-                   WGL_CONTEXT_MINOR_VERSION_ARB, 3,
+    int attrs[] = {WGL_CONTEXT_MAJOR_VERSION_ARB, 4,
+                   WGL_CONTEXT_MINOR_VERSION_ARB, 1,
                    WGL_CONTEXT_PROFILE_MASK_ARB,
                    WGL_CONTEXT_CORE_PROFILE_BIT_ARB, 0};
     HGLRC context = create_attribs(

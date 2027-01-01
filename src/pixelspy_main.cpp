@@ -56,6 +56,8 @@ RawGl load_raw_gl();
 
 #include <QApplication>
 #include <QMainWindow>
+#include <QSurfaceFormat>
+#include "shader_source.h"
 #include <QFontDatabase>
 #include "ui_vimage.h"
 #include <QOpenGLContext>
@@ -185,6 +187,12 @@ int main(int argc, char** argv) {
     mark("loader started");
 
     QCoreApplication::setAttribute(Qt::AA_ShareOpenGLContexts);
+    // OpenGL 4.1 core, same as python PixelSpy (macOS ceiling,
+    // GLSL #version 410 in glsl/).
+    QSurfaceFormat fmt;
+    fmt.setVersion(4, 1);
+    fmt.setProfile(QSurfaceFormat::CoreProfile);
+    QSurfaceFormat::setDefaultFormat(fmt);
     mark("before QApplication");
     QApplication app(argc, argv);
     mark("QApplication constructed");

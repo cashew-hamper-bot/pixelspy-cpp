@@ -2,8 +2,9 @@
 // ImageWidgetGL: the OpenGL image view.  Name matches the
 // promoted widget in ui/vimage.ui (adopted from python PixelSpy).
 #include <QOpenGLWidget>
-#include <QOpenGLFunctions_3_3_Core>
+#include <QOpenGLFunctions_4_1_Core>
 #include <QOpenGLVersionFunctionsFactory>
+#include "shader_compile.h"
 #include <algorithm>
 #include <cstdio>
 #include <chrono>
@@ -23,6 +24,8 @@ using pixelspy_timing::mark;
 class ImageWidgetGL : public QOpenGLWidget {
     Q_OBJECT
 public:
+    explicit ImageWidgetGL(QWidget* parent = nullptr)
+        : QOpenGLWidget(parent) {}
     void set_texture(unsigned int texture, int w, int h) {
         texture_ = texture; image_w_ = w; image_h_ = h;
         update();
@@ -34,31 +37,12 @@ protected:
     void initializeGL() override {
         mark("initializeGL entered");
         auto* gl = QOpenGLVersionFunctionsFactory::get<
-            QOpenGLFunctions_3_3_Core>(context());
-        const char* vertex_src =
-            "#version 330 core\n"
-            "layout(location=0) in vec2 pos;\n"
-            "out vec2 uv;\n"
-            "void main(){ uv = pos*0.5+0.5; "
-            "gl_Position = vec4(pos,0.0,1.0); }\n";
-        const char* fragment_src =
-            "#version 330 core\n"
-            "in vec2 uv;\n"
-            "uniform sampler2D tex;\n"
-            "out vec4 color;\n"
-            "void main(){ color = texture(tex, vec2(uv.x, 1.0-uv.y));"
-            " }\n";
-        auto compile = [&](GLenum type, const char* src) {
-            GLuint shader = gl->glCreateShader(type);
-            gl->glShaderSource(shader, 1, &src, nullptr);
-            gl->glCompileShader(shader);
-            return shader;
-        };
+            QOpenGLFunctions_4_1_Core>(context());
         program_ = gl->glCreateProgram();
-        gl->glAttachShader(program_,
-                           compile(GL_VERTEX_SHADER, vertex_src));
-        gl->glAttachShader(program_,
-                           compile(GL_FRAGMENT_SHADER, fragment_src));
+        gl->glAttachShader(program_, compile_shader(
+            gl, {"letterbox.vert"}, GL_VERTEX_SHADER));
+        gl->glAttachShader(program_, compile_shader(
+            gl, {"letterbox.frag"}, GL_FRAGMENT_SHADER));
         gl->glLinkProgram(program_);
         const float quad[] = {-1, -1, 1, -1, -1, 1, 1, 1};
         gl->glGenVertexArrays(1, &vao_);
@@ -76,7 +60,7 @@ protected:
 
     void paintGL() override {
         auto* gl = QOpenGLVersionFunctionsFactory::get<
-            QOpenGLFunctions_3_3_Core>(context());
+            QOpenGLFunctions_4_1_Core>(context());
         gl->glViewport(0, 0, width(), height());
         gl->glClearColor(0.1f, 0.1f, 0.1f, 1.0f);
         gl->glClear(GL_COLOR_BUFFER_BIT);
