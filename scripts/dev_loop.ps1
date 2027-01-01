@@ -22,9 +22,11 @@ $repo = Split-Path -Parent $PSScriptRoot
 Set-Location $repo
 $log = @()
 
-function Step($name, $block) {
+function Step($name, $command) {
     Write-Host "== $name ==" -ForegroundColor Cyan
-    $out = & $block 2>&1 | Out-String
+    # cmd /c: native stderr (git progress, waypoints) stays plain
+    # text instead of PowerShell NativeCommandError records.
+    $out = cmd /c "$command 2>&1" | Out-String
     Write-Host $out
     $script:log += "== $name ==`n$out"
     if ($LASTEXITCODE -ne 0) {
@@ -35,16 +37,13 @@ function Step($name, $block) {
     }
 }
 
-Step "git pull" { git pull }
-Step "cmake configure" { cmake -S . -B build_cmake }
-Step "cmake build $Target $Config" {
-    cmake --build build_cmake --config $Config --target $Target
-}
+Step "git pull" "git pull"
+Step "cmake configure" "cmake -S . -B build_cmake"
+Step "cmake build $Target $Config" `
+    "cmake --build build_cmake --config $Config --target $Target"
 $exe = "build_cmake\$Config\$Target.exe"
 $env:PIXELSPY_EXIT_AFTER_FIRST_LIGHT = "1"
-# cmd /c so stderr waypoints are plain text, not PowerShell
-# NativeCommandError records.
-Step "run $exe $Image" { cmd /c "$exe $Image 2>&1" }
+Step "run $exe $Image" "$exe $Image"
 Remove-Item Env:PIXELSPY_EXIT_AFTER_FIRST_LIGHT
 
 $log | Set-Clipboard
