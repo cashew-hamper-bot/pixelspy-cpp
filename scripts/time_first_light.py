@@ -105,8 +105,12 @@ def time_one(command, timeout=30.0):
                 user32.GetWindowRect(hwnd, ctypes.byref(rect))
                 if window_at is None:
                     window_at = (time.perf_counter() - t0) * 1000
+                pre = (time.perf_counter() - t0) * 1000
                 colours = sample_colours(rect)
                 now = (time.perf_counter() - t0) * 1000
+                if DEBUG:
+                    print(f"  poll t={pre:.0f} sample took "
+                          f"{now - pre:.0f} ms colours={len(colours)}")
                 if DEBUG and now - last_debug > 100:
                     last_debug = now
                     print(f"  t={now:.0f} rect=({rect.left},{rect.top})"
