@@ -271,28 +271,13 @@ int main(int argc, char** argv) {
     loader.join();
     if (!loader_ok) return 1;
 
-    // Adopt the native context into Qt and share it onwards.
-#if defined(__linux__)
+    // No fromNative adoption: the native context already shares
+    // with Qt's global share context at the GLX/WGL level, so the
+    // texture is visible to any widget context in that group.
+    // (Adoption failed on Windows: QWindowsGLContext could not
+    // describe the hidden window's pixel format.)
     QOpenGLContext* adopted =
-        QNativeInterface::QGLXContext::fromNative(
-            static_cast<GLXContext>(native.context),
-            native.visual_info,
-            QOpenGLContext::globalShareContext());
-#elif defined(_WIN32)
-    QOpenGLContext* adopted =
-        QNativeInterface::QWGLContext::fromNative(
-            static_cast<HGLRC>(native.context),
-            static_cast<HWND>(native.window),
-            QOpenGLContext::globalShareContext());
-#else
-    QOpenGLContext* adopted = nullptr;
-#endif
-    if (!adopted) {
-        std::fprintf(stderr, "fromNative adoption failed\n");
-        return 1;
-    }
-    mark("native context adopted by Qt");
-
+        QOpenGLContext::globalShareContext();
     ImageWidget widget;
     widget.resize(517, 606);
     // Widget context shares with the adopted native context via
@@ -306,7 +291,7 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "main context create failed\n");
         return 1;
     }
-    mark("main QOpenGLContext sharing native");
+    mark("main QOpenGLContext in share group");
 
     QObject::connect(&widget, &ImageWidget::painted, &app, [&] {
         mark("painted signal delivered");
