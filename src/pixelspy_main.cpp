@@ -55,6 +55,9 @@ struct RawGl {
 RawGl load_raw_gl();
 
 #include <QApplication>
+#include <QMainWindow>
+#include <QFontDatabase>
+#include "ui_vimage.h"
 #include <QOpenGLContext>
 #include <QOpenGLFunctions_3_3_Core>
 #include <QOpenGLVersionFunctionsFactory>
@@ -75,115 +78,13 @@ RawGl load_raw_gl();
 #include <windows.h>
 #endif
 
+#include "image_widget_gl.h"
 #include "jpeg_load.h"
 #include "native_gl.h"
 
-namespace {
 using Clock = std::chrono::steady_clock;
-Clock::time_point g_entry;
-void mark(const char* label) {
-    std::fprintf(stderr, "  entry -> %-34s %8.3f ms\n", label,
-                std::chrono::duration<double, std::milli>(
-                    Clock::now() - g_entry)
-                    .count());
-    std::fflush(stderr);
-}
-}  // namespace
 
-class ImageWidget : public QOpenGLWidget {
-    Q_OBJECT
-public:
-    void set_texture(unsigned int texture, int w, int h) {
-        texture_ = texture; image_w_ = w; image_h_ = h;
-        update();
-    }
-signals:
-    void painted();
 
-protected:
-    void initializeGL() override {
-        mark("initializeGL entered");
-        auto* gl = QOpenGLVersionFunctionsFactory::get<
-            QOpenGLFunctions_3_3_Core>(context());
-        const char* vertex_src =
-            "#version 330 core\n"
-            "layout(location=0) in vec2 pos;\n"
-            "out vec2 uv;\n"
-            "void main(){ uv = pos*0.5+0.5; "
-            "gl_Position = vec4(pos,0.0,1.0); }\n";
-        const char* fragment_src =
-            "#version 330 core\n"
-            "in vec2 uv;\n"
-            "uniform sampler2D tex;\n"
-            "out vec4 color;\n"
-            "void main(){ color = texture(tex, vec2(uv.x, 1.0-uv.y));"
-            " }\n";
-        auto compile = [&](GLenum type, const char* src) {
-            GLuint shader = gl->glCreateShader(type);
-            gl->glShaderSource(shader, 1, &src, nullptr);
-            gl->glCompileShader(shader);
-            return shader;
-        };
-        program_ = gl->glCreateProgram();
-        gl->glAttachShader(program_,
-                           compile(GL_VERTEX_SHADER, vertex_src));
-        gl->glAttachShader(program_,
-                           compile(GL_FRAGMENT_SHADER, fragment_src));
-        gl->glLinkProgram(program_);
-        const float quad[] = {-1, -1, 1, -1, -1, 1, 1, 1};
-        gl->glGenVertexArrays(1, &vao_);
-        gl->glBindVertexArray(vao_);
-        GLuint vbo = 0;
-        gl->glGenBuffers(1, &vbo);
-        gl->glBindBuffer(GL_ARRAY_BUFFER, vbo);
-        gl->glBufferData(GL_ARRAY_BUFFER, sizeof(quad), quad,
-                         GL_STATIC_DRAW);
-        gl->glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0,
-                                  nullptr);
-        gl->glEnableVertexAttribArray(0);
-        mark("initializeGL: shaders+vao done");
-    }
-
-    void paintGL() override {
-        auto* gl = QOpenGLVersionFunctionsFactory::get<
-            QOpenGLFunctions_3_3_Core>(context());
-        gl->glViewport(0, 0, width(), height());
-        gl->glClearColor(0.1f, 0.1f, 0.1f, 1.0f);
-        gl->glClear(GL_COLOR_BUFFER_BIT);
-        if (texture_ && image_w_ > 0 && image_h_ > 0) {
-            // Letterbox: largest aspect-preserving viewport.
-            double scale = std::min(
-                double(width()) / image_w_,
-                double(height()) / image_h_);
-            int vw = int(image_w_ * scale);
-            int vh = int(image_h_ * scale);
-            gl->glViewport((width() - vw) / 2,
-                           (height() - vh) / 2, vw, vh);
-        }
-        if (texture_) {
-            gl->glUseProgram(program_);
-            gl->glUniform1i(
-                gl->glGetUniformLocation(program_, "tex"), 0);
-            gl->glActiveTexture(GL_TEXTURE0);
-            gl->glBindTexture(GL_TEXTURE_2D, texture_);
-            gl->glBindVertexArray(vao_);
-            gl->glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
-            if (!painted_once_) {
-                painted_once_ = true;
-                mark("first paint with texture");
-                emit painted();
-            }
-        }
-    }
-
-private:
-    unsigned int texture_ = 0;
-    int image_w_ = 0;
-    int image_h_ = 0;
-    GLuint program_ = 0;
-    GLuint vao_ = 0;
-    bool painted_once_ = false;
-};
 
 RawGl load_raw_gl() {
     RawGl gl{};
@@ -223,7 +124,7 @@ RawGl load_raw_gl() {
 }
 
 int main(int argc, char** argv) {
-    g_entry = Clock::now();
+    pixelspy_timing::entry() = Clock::now();
     std::setvbuf(stderr, nullptr, _IONBF, BUFSIZ);
     const char* path = argc > 1 ? argv[1] : nullptr;
     const bool exit_after_first_light =
@@ -284,8 +185,13 @@ int main(int argc, char** argv) {
     mark("loader started");
 
     QCoreApplication::setAttribute(Qt::AA_ShareOpenGLContexts);
+    mark("before QApplication");
     QApplication app(argc, argv);
-    mark("QApplication");
+    mark("QApplication constructed");
+    std::fprintf(stderr, "  platform: %s, font families: %lld\n",
+        qPrintable(QGuiApplication::platformName()),
+        (long long)QFontDatabase::families().size());
+    mark("platform + font database probed");
 #if defined(__linux__)
     if (auto* iface = QOpenGLContext::globalShareContext()
             ->nativeInterface<QNativeInterface::QGLXContext>())
@@ -303,7 +209,7 @@ int main(int argc, char** argv) {
     loader.join();
     if (!loader_ok) return 1;
     if (!path) {
-        ImageWidget widget;
+        ImageWidgetGL widget;
         widget.setWindowTitle("PixelSpy");
         widget.resize(800, 600);
         widget.show();
@@ -319,7 +225,7 @@ int main(int argc, char** argv) {
     // describe the hidden window's pixel format.)
     QOpenGLContext* adopted =
         QOpenGLContext::globalShareContext();
-    ImageWidget widget;
+    ImageWidgetGL widget;
     widget.resize(517, 606);
     // Widget context shares with the adopted native context via
     // the global share group: make adopted the global share.
@@ -336,9 +242,25 @@ int main(int argc, char** argv) {
 
     widget.setWindowTitle(
         QString("PixelSpy - %1").arg(QString::fromLocal8Bit(path)));
-    QObject::connect(&widget, &ImageWidget::painted, &app, [&] {
+    QMainWindow* main_window = nullptr;
+    QObject::connect(&widget, &ImageWidgetGL::painted, &app, [&] {
         mark("first light");
-        if (exit_after_first_light) app.exit(0);
+        if (exit_after_first_light) { app.exit(0); return; }
+        // Golden path complete: now envelop the GL widget in the
+        // MainWindow from vimage.ui.  Reparenting recreates the
+        // widget context; the texture lives in the share group
+        // and survives.  Interactable from here on.
+        main_window = new QMainWindow;
+        Ui::MainWindow ui;
+        ui.setupUi(main_window);
+        auto* placeholder = ui.imageWidgetGL;
+        auto* layout = placeholder->parentWidget()->layout();
+        layout->replaceWidget(placeholder, &widget);
+        delete placeholder;
+        main_window->setWindowTitle(widget.windowTitle());
+        main_window->resize(900, 700);
+        main_window->show();
+        mark("MainWindow enveloped, interactable");
     }, Qt::QueuedConnection);
 
     widget.set_texture(texture, image_w, image_h);
