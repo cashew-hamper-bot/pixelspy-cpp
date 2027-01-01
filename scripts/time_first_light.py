@@ -55,15 +55,17 @@ def visible_windows_for_pid(pid):
 
 def centre_pixels_vary(rect):
     """Sample a 32x32 patch at window centre; True if not uniform."""
-    cx = (rect.left + rect.right) // 2
-    cy = (rect.top + rect.bottom) // 2
+    # Sample a grid across the whole window: a face-centre patch
+    # can be near-uniform even when the image is fully painted.
     hdc = user32.GetDC(0)
     try:
         colours = set()
-        for dy in range(-16, 17, 8):
-            for dx in range(-16, 17, 8):
-                colours.add(gdi32.GetPixel(hdc, cx + dx, cy + dy))
-        return len(colours) > 2
+        for fy in (0.2, 0.35, 0.5, 0.65, 0.8):
+            for fx in (0.2, 0.35, 0.5, 0.65, 0.8):
+                x = int(rect.left + (rect.right - rect.left) * fx)
+                y = int(rect.top + (rect.bottom - rect.top) * fy)
+                colours.add(gdi32.GetPixel(hdc, x, y))
+        return len(colours) > 4
     finally:
         user32.ReleaseDC(0, hdc)
 
