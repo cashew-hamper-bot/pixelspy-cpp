@@ -261,12 +261,14 @@ int main(int argc, char** argv) {
         main_window = new QMainWindow;
         Ui::MainWindow ui;
         ui.setupUi(main_window);
+        mark("setupUi done");
         auto* placeholder = ui.imageWidgetGL;
         auto* layout = placeholder->parentWidget()->layout();
         layout->replaceWidget(placeholder, &widget);
         delete placeholder;
         main_window->setWindowTitle(widget.windowTitle());
         main_window->resize(900, 700);
+        mark("widget reparented");
         main_window->show();
         mark("MainWindow enveloped, interactable");
     }, Qt::QueuedConnection);
