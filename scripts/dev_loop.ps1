@@ -13,7 +13,8 @@
 param(
     [string]$Target = "pixelspy",
     [string]$Config = "Release",
-    [string]$Image  = "test\hopper.jpg"
+    [string]$Image  = "test\hopper.jpg",
+    [switch]$Plugins
 )
 
 $ErrorActionPreference = "Continue"
@@ -43,6 +44,7 @@ Step "cmake build $Target $Config" `
     "cmake --build build_cmake --config $Config --target $Target"
 $exe = "build_cmake\$Config\$Target.exe"
 $env:PIXELSPY_EXIT_AFTER_FIRST_LIGHT = "1"
+if ($Plugins) { $env:QT_DEBUG_PLUGINS = "1" }
 Step "run $exe $Image" "$exe $Image"
 Remove-Item Env:PIXELSPY_EXIT_AFTER_FIRST_LIGHT
 
