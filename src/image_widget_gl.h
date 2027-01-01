@@ -25,7 +25,16 @@ class ImageWidgetGL : public QOpenGLWidget {
     Q_OBJECT
 public:
     explicit ImageWidgetGL(QWidget* parent = nullptr)
-        : QOpenGLWidget(parent) {}
+        : QOpenGLWidget(parent) {
+        connect(this, &QOpenGLWidget::frameSwapped, this, [this] {
+            if (++swap_count_ <= 6) {
+                char buf[64];
+                std::snprintf(buf, sizeof(buf),
+                              "frameSwapped #%d", swap_count_);
+                mark(buf);
+            }
+        });
+    }
     void set_texture(unsigned int texture, int w, int h) {
         texture_ = texture; image_w_ = w; image_h_ = h;
         update();
@@ -82,6 +91,14 @@ protected:
             gl->glBindTexture(GL_TEXTURE_2D, texture_);
             gl->glBindVertexArray(vao_);
             gl->glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+            ++paint_count_;
+            if (paint_count_ <= 6) {
+                char buf[64];
+                std::snprintf(buf, sizeof(buf),
+                              "paintGL #%d %dx%d", paint_count_,
+                              width(), height());
+                mark(buf);
+            }
             if (!painted_once_) {
                 painted_once_ = true;
                 mark("first paint with texture");
@@ -97,4 +114,6 @@ private:
     GLuint program_ = 0;
     GLuint vao_ = 0;
     bool painted_once_ = false;
+    int paint_count_ = 0;
+    int swap_count_ = 0;
 };
