@@ -17,7 +17,8 @@ param(
     [switch]$Plugins,
     [switch]$Stay,
     [switch]$Preload,
-    [string]$LogFile = ""
+    [string]$LogFile = "",
+    [switch]$PlatformEnv
 )
 
 $ErrorActionPreference = "Continue"
@@ -49,6 +50,7 @@ $exe = "build_cmake\$Config\$Target.exe"
 if (-not $Stay) { $env:PIXELSPY_EXIT_AFTER_FIRST_LIGHT = "1" }
 if ($Plugins) { $env:QT_DEBUG_PLUGINS = "1" }
 if ($Preload) { $env:PIXELSPY_PRELOAD_QT = "1" }
+if ($PlatformEnv) { $env:QT_QPA_PLATFORM = "windows" }
 Step "run $exe $Image" "$exe $Image"
 Remove-Item Env:PIXELSPY_EXIT_AFTER_FIRST_LIGHT
 
