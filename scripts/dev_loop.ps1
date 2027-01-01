@@ -16,7 +16,9 @@ param(
     [string]$Image  = "test\hopper.jpg",
     [switch]$Plugins,
     [switch]$Stay,
-    [switch]$Preload
+    [switch]$Preload,
+    [string]$LogFile = "",
+    [switch]$PlatformEnv
 )
 
 $ErrorActionPreference = "Continue"
@@ -33,7 +35,7 @@ function Step($name, $command) {
     Write-Host $out
     $script:log += "== $name ==`n$out"
     if ($LASTEXITCODE -ne 0) {
-        $script:log | Set-Clipboard
+        if ($LogFile) { $script:log | Out-File -Append -Encoding utf8 $LogFile } else { $script:log | Set-Clipboard }
         Write-Host "FAILED at $name (exit $LASTEXITCODE); log on clipboard" `
             -ForegroundColor Red
         exit $LASTEXITCODE
@@ -48,8 +50,13 @@ $exe = "build_cmake\$Config\$Target.exe"
 if (-not $Stay) { $env:PIXELSPY_EXIT_AFTER_FIRST_LIGHT = "1" }
 if ($Plugins) { $env:QT_DEBUG_PLUGINS = "1" }
 if ($Preload) { $env:PIXELSPY_PRELOAD_QT = "1" }
+if ($PlatformEnv) { $env:QT_QPA_PLATFORM = "windows" }
 Step "run $exe $Image" "$exe $Image"
 Remove-Item Env:PIXELSPY_EXIT_AFTER_FIRST_LIGHT
 
-$log | Set-Clipboard
-Write-Host "Done. Full log on clipboard." -ForegroundColor Green
+if ($LogFile) {
+    $log | Out-File -Append -Encoding utf8 $LogFile
+} else {
+    $log | Set-Clipboard
+}
+Write-Host "Done." -ForegroundColor Green
