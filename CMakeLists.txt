@@ -159,7 +159,13 @@ target_compile_definitions(pixelspy PRIVATE
     endif()
     # A/B variant: QGuiApplication + QOpenGLWindow, no Widgets.
     # First light only; structure bolts on after.
-    add_executable(pixelspy_fast src/pixelspy_fast_main.cpp
+    # Pre-main probes: same main, different DLL baggage.
+add_executable(probe_noqt src/probe_main.cpp)
+add_executable(probe_qtcore src/probe_main.cpp)
+target_link_libraries(probe_qtcore PRIVATE Qt6::Core)
+add_executable(probe_qtwidgets src/probe_main.cpp)
+target_link_libraries(probe_qtwidgets PRIVATE Qt6::Widgets Qt6::OpenGLWidgets)
+add_executable(pixelspy_fast src/pixelspy_fast_main.cpp
                    src/native_gl.cpp)
     target_link_libraries(pixelspy_fast PRIVATE jpeg_load
                           Qt6::Gui Qt6::OpenGL OpenGL::GL)
