@@ -23,7 +23,9 @@ apps are terminated after each run.
 
 import argparse
 import ctypes
+import re
 import statistics
+import threading
 import subprocess
 import sys
 import time
@@ -68,7 +70,13 @@ def centre_pixels_vary(rect):
 
 def time_one(command, timeout=30.0):
     t0 = time.perf_counter()
-    proc = subprocess.Popen(command)
+    proc = subprocess.Popen(command, stderr=subprocess.PIPE,
+                            text=True)
+    stderr_lines = []
+    def drain():
+        for line in proc.stderr:
+            stderr_lines.append(line.rstrip())
+    threading.Thread(target=drain, daemon=True).start()
     window_at = None
     try:
         while time.perf_counter() - t0 < timeout:
@@ -108,6 +116,9 @@ def main():
         print(f"run {i + 1}: window "
               f"{window_at and round(window_at)} ms, first light "
               f"{light_at and round(light_at)} ms")
+        for line in stderr_lines:
+            if "entry ->" in line:
+                print("   ", line.strip())
         if light_at is not None and i > 0:  # run 1 is cold-ish
             lights.append(light_at)
         time.sleep(0.3)
