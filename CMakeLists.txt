@@ -133,6 +133,17 @@ if(Qt6_FOUND)
     if(UNIX AND NOT APPLE)
       target_link_libraries(pixelspy_fast PRIVATE X11)
     endif()
+    # Visual Studio: F5 runs pixelspy on hopper.jpg by default,
+    # no clicking around in project properties.
+    set_property(DIRECTORY PROPERTY VS_STARTUP_PROJECT pixelspy)
+    foreach(_app pixelspy pixelspy_fast)
+      set_target_properties(${_app} PROPERTIES
+        VS_DEBUGGER_COMMAND_ARGUMENTS
+          "${CMAKE_CURRENT_SOURCE_DIR}/test/hopper.jpg"
+        VS_DEBUGGER_WORKING_DIRECTORY
+          "${CMAKE_CURRENT_SOURCE_DIR}")
+    endforeach()
+
   endif()
 else()
   message(STATUS "Qt6 not found; Qt pieces not built")
