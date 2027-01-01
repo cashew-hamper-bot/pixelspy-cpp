@@ -15,7 +15,8 @@ param(
     [string]$Config = "Release",
     [string]$Image  = "test\hopper.jpg",
     [switch]$Plugins,
-    [switch]$Stay
+    [switch]$Stay,
+    [switch]$Preload
 )
 
 $ErrorActionPreference = "Continue"
@@ -46,6 +47,7 @@ Step "cmake build $Target $Config" `
 $exe = "build_cmake\$Config\$Target.exe"
 if (-not $Stay) { $env:PIXELSPY_EXIT_AFTER_FIRST_LIGHT = "1" }
 if ($Plugins) { $env:QT_DEBUG_PLUGINS = "1" }
+if ($Preload) { $env:PIXELSPY_PRELOAD_QT = "1" }
 Step "run $exe $Image" "$exe $Image"
 Remove-Item Env:PIXELSPY_EXIT_AFTER_FIRST_LIGHT
 

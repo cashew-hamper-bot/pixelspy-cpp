@@ -141,6 +141,16 @@ int main(int argc, char** argv) {
     void* qt_display = nullptr;
     int image_w = 0, image_h = 0;
     std::thread loader([&] {
+#if defined(_WIN32) && defined(PIXELSPY_QT_PLUGIN_DIR)
+        // Preload platform plugin in parallel with QApplication
+        // construction: page in qwindows.dll + Qt6OpenGL early.
+        if (std::getenv("PIXELSPY_PRELOAD_QT")) {
+            LoadLibraryA(PIXELSPY_QT_PLUGIN_DIR
+                         "/platforms/qwindows.dll");
+            LoadLibraryA("Qt6OpenGL.dll");
+            mark("Qt plugin preloaded (loader)");
+        }
+#endif
         if (!path) { loader_ok = true; return; }
         DecodedImage image = load_jpeg_rgb(path);
         image_w = image.width; image_h = image.height;
