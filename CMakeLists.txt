@@ -1,9 +1,9 @@
 cmake_minimum_required(VERSION 3.16)
-project(PixelSpyCpp LANGUAGES CXX)
+project(PixelSpyCpp LANGUAGES C CXX)
 
 # C++ PixelSpy, built one piece at a time with (python)PixelSpy as
-# the north star.  First piece: load a JPEG into memory as fast as
-# possible and measure launch -> loaded.
+# the north star.  Dependencies we build ourselves (libjpeg-turbo);
+# Qt is consumed as official prebuilt binaries, never built here.
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -31,17 +31,26 @@ if(NOT NASM_EXECUTABLE)
     "to its full path.")
 endif()
 message(STATUS "Found NASM: ${NASM_EXECUTABLE}")
-# Expose as a non-advanced variable, visible in cmake-gui.
 set_property(CACHE NASM_EXECUTABLE PROPERTY ADVANCED OFF)
 
-## Build our own libjpeg-turbo, pinned, static, SIMD mandatory.
-# libjpeg-turbo refuses add_subdirectory()/FetchContent
-# integration; ExternalProject_Add is its sanctioned route.
+# Build our own libjpeg-turbo, pinned, static, SIMD mandatory.
+# Deliberately NOT find_package(JPEG): no system or pre-existing
+# libjpeg-turbo may leak into this build.  libjpeg-turbo refuses
+# add_subdirectory()/FetchContent integration; ExternalProject_Add
+# is its sanctioned route.
 include(ExternalProject)
-
 set(LIBJPEG_TURBO_INSTALL_DIR
     "${CMAKE_BINARY_DIR}/libjpeg-turbo-install")
-
+# The imported target's include dir must exist at configure time,
+# before the external build installs into it.
+file(MAKE_DIRECTORY "${LIBJPEG_TURBO_INSTALL_DIR}/include")
+if(WIN32)
+  set(_jpeg_static_lib
+      "${LIBJPEG_TURBO_INSTALL_DIR}/lib/jpeg-static.lib")
+else()
+  set(_jpeg_static_lib
+      "${LIBJPEG_TURBO_INSTALL_DIR}/lib/libjpeg.a")
+endif()
 ExternalProject_Add(libjpeg_turbo_external
   GIT_REPOSITORY https://github.com/libjpeg-turbo/libjpeg-turbo.git
   GIT_TAG        3.1.2   # pinned; bump deliberately
@@ -54,8 +63,7 @@ ExternalProject_Add(libjpeg_turbo_external
     -DWITH_SIMD=ON
     -DWITH_TURBOJPEG=OFF
     -DCMAKE_ASM_NASM_COMPILER=${NASM_EXECUTABLE}
-  BUILD_BYPRODUCTS
-    ${LIBJPEG_TURBO_INSTALL_DIR}/lib/jpeg-static.lib
+  BUILD_BYPRODUCTS ${_jpeg_static_lib}
 )
 
 # Import the built static library as JPEG::JPEG so the rest of
@@ -63,20 +71,27 @@ ExternalProject_Add(libjpeg_turbo_external
 add_library(JPEG::JPEG STATIC IMPORTED GLOBAL)
 add_dependencies(JPEG::JPEG libjpeg_turbo_external)
 set_target_properties(JPEG::JPEG PROPERTIES
-  IMPORTED_LOCATION
-    ${LIBJPEG_TURBO_INSTALL_DIR}/lib/jpeg-static.lib
+  IMPORTED_LOCATION ${_jpeg_static_lib}
   INTERFACE_INCLUDE_DIRECTORIES
     ${LIBJPEG_TURBO_INSTALL_DIR}/include
 )
 
+add_library(jpeg_load STATIC src/jpeg_load.cpp)
+# jpeg_load compiles against the external install's headers, so
+# it must wait for that build -- otherwise parallel builds race
+# and jpeg_load.lib never appears (measured on Windows).
+add_dependencies(jpeg_load libjpeg_turbo_external)
+target_link_libraries(jpeg_load PUBLIC JPEG::JPEG)
+
 add_executable(pixelspy_load_jpeg src/main.cpp)
 target_link_libraries(pixelspy_load_jpeg PRIVATE jpeg_load)
 
-# Piece 2: QApplication + loader QThread.  Optional so piece 1
-# builds without Qt installed.
-file(GLOB _qt_prefixes "C:/Qt/6.*/msvc2022_64" "O:/Qt/6.*/msvc2022_64")
+# Qt: official prebuilt binaries.  Hint the standard installer
+# layouts (C: and O:) so a default install is found without
+# CMAKE_PREFIX_PATH on the command line.
+file(GLOB _qt_prefixes
+  "C:/Qt/6.*/msvc2022_64" "O:/Qt/6.*/msvc2022_64")
 list(APPEND CMAKE_PREFIX_PATH ${_qt_prefixes})
-
 find_package(Qt6 COMPONENTS Widgets OpenGLWidgets)
 if(Qt6_FOUND)
   set(CMAKE_AUTOMOC ON)
@@ -97,12 +112,7 @@ if(Qt6_FOUND)
     endif()
   endif()
 else()
-  message(STATUS "Qt6 not found; pixelspy_qt_load not built")
-endif()
-if(MSVC)
-  target_compile_options(pixelspy_load_jpeg PRIVATE /W4)
-else()
-  target_compile_options(pixelspy_load_jpeg PRIVATE -O3 -Wall -Wextra)
+  message(STATUS "Qt6 not found; Qt pieces not built")
 endif()
 
 set_property(CACHE QT_ADDITIONAL_HOST_PACKAGES_PREFIX_PATH PROPERTY ADVANCED ON)

@@ -17,8 +17,39 @@
 #include <semaphore>
 #include <thread>
 
-#define GL_GLEXT_PROTOTYPES
-#include <GL/glcorearb.h>
+// Raw GL entry points, loaded at runtime: Windows SDK ships only
+// GL 1.1 headers (no glcorearb.h), so declare the few functions
+// the loader thread needs and resolve them after context creation.
+using GLenum = unsigned int;
+using GLuint = unsigned int;
+using GLint = int;
+using GLsizei = int;
+using GLsync = struct __GLsync*;
+inline constexpr GLenum GL_TEXTURE_2D = 0x0DE1;
+inline constexpr GLenum GL_TEXTURE_MIN_FILTER = 0x2801;
+inline constexpr GLenum GL_TEXTURE_MAG_FILTER = 0x2800;
+inline constexpr GLenum GL_LINEAR = 0x2601;
+inline constexpr GLenum GL_UNPACK_ALIGNMENT = 0x0CF5;
+inline constexpr GLenum GL_RGB = 0x1907;
+inline constexpr GLenum GL_UNSIGNED_BYTE = 0x1401;
+inline constexpr GLenum GL_SYNC_GPU_COMMANDS_COMPLETE = 0x9117;
+inline constexpr GLenum GL_SYNC_FLUSH_COMMANDS_BIT = 0x00000001;
+inline constexpr unsigned long long GL_TIMEOUT_IGNORED = ~0ull;
+struct RawGl {
+    void (*GenTextures)(GLsizei, GLuint*);
+    void (*BindTexture)(GLenum, GLuint);
+    void (*TexParameteri)(GLenum, GLenum, GLint);
+    void (*PixelStorei)(GLenum, GLint);
+    void (*TexImage2D)(GLenum, GLint, GLint, GLsizei, GLsizei,
+                       GLint, GLenum, GLenum, const void*);
+    GLsync (*FenceSync)(GLenum, unsigned int);
+    void (*Flush)();
+    GLenum (*ClientWaitSync)(GLsync, unsigned int,
+                             unsigned long long);
+    void (*DeleteSync)(GLsync);
+    void (*Finish)();
+};
+RawGl load_raw_gl();
 
 #include <QApplication>
 #include <QOpenGLContext>
@@ -133,6 +164,29 @@ private:
     bool painted_once_ = false;
 };
 
+RawGl load_raw_gl() {
+    RawGl gl{};
+#if defined(__linux__)
+    auto get = [](const char* name) {
+        return glXGetProcAddressARB(
+            reinterpret_cast<const unsigned char*>(name));
+    };
+#elif defined(_WIN32)
+    auto get = [](const char* name) {
+        return reinterpret_cast<void*>(wglGetProcAddress(name));
+    };
+#endif
+#define LOAD(field) \
+    gl.field = reinterpret_cast<decltype(gl.field)>( \
+        get("gl" #field))
+    LOAD(GenTextures); LOAD(BindTexture); LOAD(TexParameteri);
+    LOAD(PixelStorei); LOAD(TexImage2D); LOAD(FenceSync);
+    LOAD(Flush); LOAD(ClientWaitSync); LOAD(DeleteSync);
+    LOAD(Finish);
+#undef LOAD
+    return gl;
+}
+
 int main(int argc, char** argv) {
     g_entry = Clock::now();
     std::setvbuf(stdout, nullptr, _IOLBF, 0);
@@ -160,24 +214,25 @@ int main(int argc, char** argv) {
                                                    qt_display);
         mark("native context current (loader)");
         if (!native.ok) return;
-        glGenTextures(1, &texture);
-        glBindTexture(GL_TEXTURE_2D, texture);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER,
+        RawGl gl = load_raw_gl();
+        gl.GenTextures(1, &texture);
+        gl.BindTexture(GL_TEXTURE_2D, texture);
+        gl.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER,
                         GL_LINEAR);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER,
+        gl.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER,
                         GL_LINEAR);
-        glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, image.width,
+        gl.PixelStorei(GL_UNPACK_ALIGNMENT, 1);
+        gl.TexImage2D(GL_TEXTURE_2D, 0, GL_RGB, image.width,
                      image.height, 0, GL_RGB, GL_UNSIGNED_BYTE,
                      image.pixels.data());
         GLsync fence =
-            glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
-        glFlush();
-        glClientWaitSync(fence, GL_SYNC_FLUSH_COMMANDS_BIT,
+            gl.FenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+        gl.Flush();
+        gl.ClientWaitSync(fence, GL_SYNC_FLUSH_COMMANDS_BIT,
                          GL_TIMEOUT_IGNORED);
-        glDeleteSync(fence);
-        glBindTexture(GL_TEXTURE_2D, 0);
-        glFinish();
+        gl.DeleteSync(fence);
+        gl.BindTexture(GL_TEXTURE_2D, 0);
+        gl.Finish();
         mark("texture pushed (loader, native GL)");
         native_gl_done_current(native);
         loader_ok = true;
