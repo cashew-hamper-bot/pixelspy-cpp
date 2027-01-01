@@ -22,6 +22,7 @@ apps are terminated after each run.
 """
 
 import argparse
+import os
 import ctypes
 import re
 import statistics
@@ -72,8 +73,10 @@ def centre_pixels_vary(rect):
 
 def time_one(command, timeout=30.0):
     t0 = time.perf_counter()
+    env = dict(os.environ)
+    env["PIXELSPY_T0_QPC_MS"] = repr(t0 * 1000.0)
     proc = subprocess.Popen(command, stderr=subprocess.PIPE,
-                            text=True)
+                            text=True, env=env)
     stderr_lines = []
     def drain():
         for line in proc.stderr:
