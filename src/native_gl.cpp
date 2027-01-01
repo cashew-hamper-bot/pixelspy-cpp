@@ -82,7 +82,8 @@ void native_gl_done_current(NativeGlContext& ctx) {
 #include <windows.h>
 #include <GL/gl.h>
 
-NativeGlContext native_gl_create_and_make_current(void*, void*) {
+NativeGlContext native_gl_create_and_make_current(
+    void* share_context, void*) {
     NativeGlContext result;
     // Hidden window + dummy context to load wglCreateContextAttribsARB,
     // then the real 3.3 core context.  Standard WGL dance.
@@ -121,7 +122,8 @@ NativeGlContext native_gl_create_and_make_current(void*, void*) {
                    WGL_CONTEXT_MINOR_VERSION_ARB, 3,
                    WGL_CONTEXT_PROFILE_MASK_ARB,
                    WGL_CONTEXT_CORE_PROFILE_BIT_ARB, 0};
-    HGLRC context = create_attribs(dc, nullptr, attrs);
+    HGLRC context = create_attribs(
+        dc, static_cast<HGLRC>(share_context), attrs);
     wglMakeCurrent(nullptr, nullptr);
     wglDeleteContext(dummy);
     if (!context || !wglMakeCurrent(dc, context)) {
@@ -141,7 +143,8 @@ void native_gl_done_current(NativeGlContext& ctx) {
 
 #else
 
-NativeGlContext native_gl_create_and_make_current(void*, void*) {
+NativeGlContext native_gl_create_and_make_current(
+    void* share_context, void*) {
     std::fprintf(stderr, "native GL context: platform not yet\n");
     return {};
 }
