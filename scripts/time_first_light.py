@@ -56,20 +56,28 @@ def visible_windows_for_pid(pid):
 
 
 def sample_colours(rect):
-    """Sample a 32x32 patch at window centre; True if not uniform."""
-    # Sample a grid across the whole window: a face-centre patch
-    # can be near-uniform even when the image is fully painted.
-    hdc = user32.GetDC(0)
+    """Grid colours via one BitBlt; GetPixel on screen DC costs
+    ~19 ms/pixel here (473 ms for 25), BitBlt+memDC is fast."""
+    w = rect.right - rect.left
+    h = rect.bottom - rect.top
+    screen = user32.GetDC(0)
+    mem = gdi32.CreateCompatibleDC(screen)
+    bmp = gdi32.CreateCompatibleBitmap(screen, w, h)
+    old = gdi32.SelectObject(mem, bmp)
     try:
+        gdi32.BitBlt(mem, 0, 0, w, h, screen, rect.left, rect.top,
+                     0x00CC0020)  # SRCCOPY
         colours = set()
         for fy in (0.2, 0.35, 0.5, 0.65, 0.8):
             for fx in (0.2, 0.35, 0.5, 0.65, 0.8):
-                x = int(rect.left + (rect.right - rect.left) * fx)
-                y = int(rect.top + (rect.bottom - rect.top) * fy)
-                colours.add(gdi32.GetPixel(hdc, x, y))
+                colours.add(gdi32.GetPixel(
+                    mem, int(w * fx), int(h * fy)))
         return colours
     finally:
-        user32.ReleaseDC(0, hdc)
+        gdi32.SelectObject(mem, old)
+        gdi32.DeleteObject(bmp)
+        gdi32.DeleteDC(mem)
+        user32.ReleaseDC(0, screen)
 
 
 def time_one(command, timeout=30.0):
