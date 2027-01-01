@@ -84,6 +84,7 @@ def time_one(command, timeout=30.0):
             stderr_lines.append(line.rstrip())
     threading.Thread(target=drain, daemon=True).start()
     window_at = None
+    hwnd = None
     last_debug = -1000.0
     try:
         while time.perf_counter() - t0 < timeout:
@@ -91,7 +92,17 @@ def time_one(command, timeout=30.0):
                 # App exited before painting (or self-exited after
                 # first light faster than we polled).
                 return None, (time.perf_counter() - t0) * 1000, stderr_lines
-            for _hwnd, rect in visible_windows_for_pid(proc.pid):
+            # Cache the hwnd: EnumWindows with a Python callback
+            # over every top-level window is slow enough (~0.5 s)
+            # to be the measurement.  Enumerate until found,
+            # then poll just that window.  Re-enumerate if it
+            # vanishes (reparenting/enveloping swaps top-level).
+            if hwnd is None or not user32.IsWindow(hwnd):
+                found = visible_windows_for_pid(proc.pid)
+                hwnd = found[0][0] if found else None
+            if hwnd is not None:
+                rect = wintypes.RECT()
+                user32.GetWindowRect(hwnd, ctypes.byref(rect))
                 if window_at is None:
                     window_at = (time.perf_counter() - t0) * 1000
                 colours = sample_colours(rect)
