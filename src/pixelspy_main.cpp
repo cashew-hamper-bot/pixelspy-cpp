@@ -77,11 +77,11 @@ namespace {
 using Clock = std::chrono::steady_clock;
 Clock::time_point g_entry;
 void mark(const char* label) {
-    std::printf("  entry -> %-34s %8.3f ms\n", label,
+    std::fprintf(stderr, "  entry -> %-34s %8.3f ms\n", label,
                 std::chrono::duration<double, std::milli>(
                     Clock::now() - g_entry)
                     .count());
-    std::fflush(stdout);
+    std::fflush(stderr);
 }
 }  // namespace
 
@@ -204,11 +204,12 @@ RawGl load_raw_gl() {
 
 int main(int argc, char** argv) {
     g_entry = Clock::now();
-    std::setvbuf(stdout, nullptr, _IOLBF, 0);
+    std::setvbuf(stderr, nullptr, _IONBF, BUFSIZ);
     const char* path = argc > 1 ? argv[1] : nullptr;
     const bool exit_after_first_light =
         std::getenv("PIXELSPY_EXIT_AFTER_FIRST_LIGHT") != nullptr;
 
+    mark("main entry");
     NativeGlContext native;
     unsigned int texture = 0;
     bool loader_ok = false;
@@ -234,6 +235,10 @@ int main(int argc, char** argv) {
         mark("native context current (loader)");
         if (!native.ok) return;
         RawGl gl = load_raw_gl();
+        if (!gl.GenTextures || !gl.TexImage2D || !gl.FenceSync) {
+            std::fprintf(stderr, "raw GL entry points missing\n");
+            return;
+        }
         gl.GenTextures(1, &texture);
         gl.BindTexture(GL_TEXTURE_2D, texture);
         gl.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER,
@@ -268,6 +273,10 @@ int main(int argc, char** argv) {
     if (auto* x11 = app.nativeInterface<
             QNativeInterface::QX11Application>())
         qt_display = x11->display();
+#elif defined(_WIN32)
+    if (auto* iface = QOpenGLContext::globalShareContext()
+            ->nativeInterface<QNativeInterface::QWGLContext>())
+        share_handle = iface->nativeContext();
 #endif
     qt_ready.release();
 

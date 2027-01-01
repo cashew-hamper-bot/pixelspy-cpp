@@ -75,11 +75,11 @@ namespace {
 using Clock = std::chrono::steady_clock;
 Clock::time_point g_entry;
 void mark(const char* label) {
-    std::printf("  entry -> %-34s %8.3f ms\n", label,
+    std::fprintf(stderr, "  entry -> %-34s %8.3f ms\n", label,
                 std::chrono::duration<double, std::milli>(
                     Clock::now() - g_entry)
                     .count());
-    std::fflush(stdout);
+    std::fflush(stderr);
 }
 }  // namespace
 
@@ -190,7 +190,7 @@ RawGl load_raw_gl() {
 
 int main(int argc, char** argv) {
     g_entry = Clock::now();
-    std::setvbuf(stdout, nullptr, _IOLBF, 0);
+    std::setvbuf(stderr, nullptr, _IONBF, BUFSIZ);
     const char* path = argc > 1 ? argv[1] : "test/hopper.jpg";
     const char* shot = argc > 2 ? argv[2] : "test/screenshot.png";
 
