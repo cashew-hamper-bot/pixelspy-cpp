@@ -13,6 +13,7 @@
 // (for launch timing); waypoints always print to stdout.
 
 #include <chrono>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <semaphore>
@@ -187,8 +188,22 @@ RawGl load_raw_gl() {
             reinterpret_cast<const unsigned char*>(name));
     };
 #elif defined(_WIN32)
-    auto get = [](const char* name) {
-        return reinterpret_cast<void*>(wglGetProcAddress(name));
+    auto get = [](const char* name) -> void* {
+        // wglGetProcAddress serves extension entry points only;
+        // core functions (glGenTextures et al.) live in
+        // opengl32.dll and need GetProcAddress.  Its failure
+        // values are 0, 1, 2, 3 and -1, not just nullptr.
+        void* proc = reinterpret_cast<void*>(
+            wglGetProcAddress(name));
+        auto bits = reinterpret_cast<intptr_t>(proc);
+        if (bits == 0 || bits == 1 || bits == 2 || bits == 3 ||
+            bits == -1) {
+            static HMODULE opengl32 =
+                LoadLibraryA("opengl32.dll");
+            proc = reinterpret_cast<void*>(
+                GetProcAddress(opengl32, name));
+        }
+        return proc;
     };
 #endif
 #define LOAD(field) \
