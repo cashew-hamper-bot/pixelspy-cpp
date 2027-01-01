@@ -1,0 +1,123 @@
+#!/usr/bin/env python3
+"""Time launch -> first light for any image viewer (Windows).
+
+First light, operationally: the app's first visible top-level
+window whose client area is no longer a uniform blank -- i.e.
+something (image, chrome, splash) has actually painted.  We poll
+window enumeration + a tiny screen grab of the window centre.
+
+This is an outside-the-process clock: t0 is just before
+CreateProcess, so it includes interpreter/packaging tax, DLL
+loading, everything the user waits through.  Compare apps with
+the same image, same machine, warm (run 1 reported separately as
+cold-ish).
+
+Usage:
+    python time_first_light.py --runs 5 -- "C:\\path\\i_view64.exe" image.jpg
+    python time_first_light.py --runs 5 -- pixelspy.exe image.jpg
+
+For pixelspy, set PIXELSPY_EXIT_AFTER_FIRST_LIGHT=1 in the
+environment and the app exits itself after first paint; other
+apps are terminated after each run.
+"""
+
+import argparse
+import ctypes
+import statistics
+import subprocess
+import sys
+import time
+from ctypes import wintypes
+
+user32 = ctypes.windll.user32
+gdi32 = ctypes.windll.gdi32
+
+
+def visible_windows_for_pid(pid):
+    found = []
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def callback(hwnd, _lparam):
+        owner = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+        if owner.value == pid and user32.IsWindowVisible(hwnd):
+            rect = wintypes.RECT()
+            user32.GetWindowRect(hwnd, ctypes.byref(rect))
+            if rect.right - rect.left > 50 and rect.bottom - rect.top > 50:
+                found.append((hwnd, rect))
+        return True
+
+    user32.EnumWindows(callback, 0)
+    return found
+
+
+def centre_pixels_vary(rect):
+    """Sample a 32x32 patch at window centre; True if not uniform."""
+    cx = (rect.left + rect.right) // 2
+    cy = (rect.top + rect.bottom) // 2
+    hdc = user32.GetDC(0)
+    try:
+        colours = set()
+        for dy in range(-16, 17, 8):
+            for dx in range(-16, 17, 8):
+                colours.add(gdi32.GetPixel(hdc, cx + dx, cy + dy))
+        return len(colours) > 2
+    finally:
+        user32.ReleaseDC(0, hdc)
+
+
+def time_one(command, timeout=30.0):
+    t0 = time.perf_counter()
+    proc = subprocess.Popen(command)
+    window_at = None
+    try:
+        while time.perf_counter() - t0 < timeout:
+            if proc.poll() is not None and window_at is None:
+                # App exited before painting (or self-exited after
+                # first light faster than we polled).
+                return None, (time.perf_counter() - t0) * 1000
+            for _hwnd, rect in visible_windows_for_pid(proc.pid):
+                if window_at is None:
+                    window_at = (time.perf_counter() - t0) * 1000
+                if centre_pixels_vary(rect):
+                    return window_at, (time.perf_counter() - t0) * 1000
+            time.sleep(0.002)
+        return window_at, None
+    finally:
+        if proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--runs", type=int, default=5)
+    parser.add_argument("command", nargs=argparse.REMAINDER)
+    args = parser.parse_args()
+    command = args.command[1:] if args.command[:1] == ["--"] \
+        else args.command
+    if not command:
+        parser.error("give the viewer command after --")
+    print("command:", " ".join(command))
+    lights = []
+    for i in range(args.runs):
+        window_at, light_at = time_one(command)
+        print(f"run {i + 1}: window "
+              f"{window_at and round(window_at)} ms, first light "
+              f"{light_at and round(light_at)} ms")
+        if light_at is not None and i > 0:  # run 1 is cold-ish
+            lights.append(light_at)
+        time.sleep(0.3)
+    if lights:
+        print(f"warm first light: min {min(lights):.0f} ms, "
+              f"median {statistics.median(lights):.0f} ms "
+              f"({len(lights)} runs)")
+
+
+if __name__ == "__main__":
+    if sys.platform != "win32":
+        sys.exit("Windows only: window enumeration via user32")
+    main()
