@@ -1,0 +1,13 @@
+# Generate glsl_embedded.h: {name, source} table from glsl/*.
+file(GLOB _files "${GLSL_DIR}/*.vert" "${GLSL_DIR}/*.frag")
+set(_out "#pragma once\nstruct EmbeddedShader { const char* name; const char* source; };\ninline constexpr EmbeddedShader kEmbeddedShaders[] = {\n")
+foreach(_f ${_files})
+  get_filename_component(_name ${_f} NAME)
+  file(READ ${_f} _src)
+  string(REPLACE "\\" "\\\\" _src "${_src}")
+  string(REPLACE "\"" "\\\"" _src "${_src}")
+  string(REPLACE "\n" "\\n\"\n\"" _src "${_src}")
+  string(APPEND _out "  {\"${_name}\", \"${_src}\"},\n")
+endforeach()
+string(APPEND _out "};\n")
+file(WRITE ${OUT} "${_out}")

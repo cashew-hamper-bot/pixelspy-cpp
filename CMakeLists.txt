@@ -125,8 +125,25 @@ if(Qt6_FOUND)
     endif()
     # The app itself: fastest first light, structure bolted on
     # after, never intercepting the load flow.
-    add_executable(pixelspy src/pixelspy_main.cpp src/native_gl.cpp
-                   ui/vimage.ui)
+    # Embedded GLSL for release: generated header from glsl/*,
+# same files dev builds read from disk.
+file(GLOB _glsl_files CONFIGURE_DEPENDS
+     ${CMAKE_CURRENT_SOURCE_DIR}/glsl/*.vert
+     ${CMAKE_CURRENT_SOURCE_DIR}/glsl/*.frag)
+set(_glsl_embedded ${CMAKE_CURRENT_BINARY_DIR}/glsl_embedded.h)
+add_custom_command(OUTPUT ${_glsl_embedded}
+  COMMAND ${CMAKE_COMMAND} -DOUT=${_glsl_embedded}
+          -DGLSL_DIR=${CMAKE_CURRENT_SOURCE_DIR}/glsl
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_glsl.cmake
+  DEPENDS ${_glsl_files}
+          ${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_glsl.cmake
+  COMMENT "Embedding GLSL shaders")
+add_executable(pixelspy src/pixelspy_main.cpp src/native_gl.cpp
+                   ui/vimage.ui ${_glsl_embedded})
+target_compile_definitions(pixelspy PRIVATE
+  $<$<CONFIG:Release>:PIXELSPY_EMBED_SHADERS>)
+target_include_directories(pixelspy PRIVATE
+  ${CMAKE_CURRENT_BINARY_DIR})
     target_link_libraries(pixelspy PRIVATE jpeg_load
                           Qt6::Widgets Qt6::OpenGLWidgets
                           OpenGL::GL)

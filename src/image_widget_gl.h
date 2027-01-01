@@ -2,7 +2,7 @@
 // ImageWidgetGL: the OpenGL image view.  Name matches the
 // promoted widget in ui/vimage.ui (adopted from python PixelSpy).
 #include <QOpenGLWidget>
-#include <QOpenGLFunctions_3_3_Core>
+#include <QOpenGLFunctions_4_1_Core>
 #include <QOpenGLVersionFunctionsFactory>
 #include <algorithm>
 #include <cstdio>
@@ -34,7 +34,7 @@ protected:
     void initializeGL() override {
         mark("initializeGL entered");
         auto* gl = QOpenGLVersionFunctionsFactory::get<
-            QOpenGLFunctions_3_3_Core>(context());
+            QOpenGLFunctions_4_1_Core>(context());
         const char* vertex_src =
             "#version 330 core\n"
             "layout(location=0) in vec2 pos;\n"
@@ -76,7 +76,7 @@ protected:
 
     void paintGL() override {
         auto* gl = QOpenGLVersionFunctionsFactory::get<
-            QOpenGLFunctions_3_3_Core>(context());
+            QOpenGLFunctions_4_1_Core>(context());
         gl->glViewport(0, 0, width(), height());
         gl->glClearColor(0.1f, 0.1f, 0.1f, 1.0f);
         gl->glClear(GL_COLOR_BUFFER_BIT);
