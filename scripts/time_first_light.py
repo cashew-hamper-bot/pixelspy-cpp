@@ -58,14 +58,17 @@ def visible_windows_for_pid(pid):
 def sample_colours(rect):
     """Grid colours via one BitBlt; GetPixel on screen DC costs
     ~19 ms/pixel here (473 ms for 25), BitBlt+memDC is fast."""
-    w = rect.right - rect.left
-    h = rect.bottom - rect.top
+    # Centre 128x128 only: full-window BitBlt still ~30 ms.
+    w = min(128, rect.right - rect.left)
+    h = min(128, rect.bottom - rect.top)
+    x0 = (rect.left + rect.right - w) // 2
+    y0 = (rect.top + rect.bottom - h) // 2
     screen = user32.GetDC(0)
     mem = gdi32.CreateCompatibleDC(screen)
     bmp = gdi32.CreateCompatibleBitmap(screen, w, h)
     old = gdi32.SelectObject(mem, bmp)
     try:
-        gdi32.BitBlt(mem, 0, 0, w, h, screen, rect.left, rect.top,
+        gdi32.BitBlt(mem, 0, 0, w, h, screen, x0, y0,
                      0x00CC0020)  # SRCCOPY
         colours = set()
         for fy in (0.2, 0.35, 0.5, 0.65, 0.8):
