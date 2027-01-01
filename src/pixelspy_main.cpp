@@ -262,8 +262,18 @@ int main(int argc, char** argv) {
         QString("PixelSpy - %1").arg(QString::fromLocal8Bit(path)));
     QMainWindow* main_window = nullptr;
     QObject::connect(&widget, &ImageWidgetGL::painted, &app, [&] {
-        mark("first light");
+        mark("first paint (pre-envelop)");
         if (exit_after_first_light) { app.exit(0); return; }
+    }, Qt::QueuedConnection);
+    // Envelop only after first frame actually swaps to screen:
+    // enveloping on paint preempts the swap, screen stays grey
+    // until post-envelop swap (~190 ms later).  First light
+    // should be pre-envelop.
+    bool enveloped = false;
+    QObject::connect(&widget, &QOpenGLWidget::frameSwapped, &app, [&] {
+        if (enveloped || exit_after_first_light) return;
+        enveloped = true;
+        mark("first light (frame swapped, pre-envelop)");
         // Golden path complete: now envelop the GL widget in the
         // MainWindow from vimage.ui.  Reparenting recreates the
         // widget context; the texture lives in the share group
