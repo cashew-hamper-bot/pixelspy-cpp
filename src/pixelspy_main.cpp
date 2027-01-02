@@ -63,6 +63,7 @@ RawGl load_raw_gl();
 #include <QLabel>
 #include <QStatusBar>
 #include <QFile>
+#include <QFileInfo>
 #include <QFileDialog>
 #include <QMessageBox>
 #include <QToolButton>
@@ -97,6 +98,7 @@ RawGl load_raw_gl();
 
 #include "image_widget_gl.h"
 #include "recent_file.h"
+#include "version.h"
 #include "jpeg_load.h"
 #include "native_gl.h"
 
@@ -258,6 +260,9 @@ int main(int argc, char** argv) {
         &main_window, [&main_window] {
             QMessageBox::information(&main_window, "About",
                 "<H2>PixelSpy Image Viewer</H2>"
+                "<p>version " PIXELSPY_VERSION "</p>"
+                "<p>git hash: <a href=https://github.com/cmbruns/pixelspy-cpp/tree/"
+                PIXELSPY_GIT_HASH ">" PIXELSPY_GIT_HASH "</a></p>"
                 "<p><a href='https://github.com/cmbruns/PixelSpy/issues/new/choose'>Report an issue</a></p>"
                 "<p><a href='https://github.com/cmbruns/PixelSpy'>Source code</a></p>"
                 "<p><b>Maintainer</b>: Christopher Bruns</p>");
@@ -274,7 +279,8 @@ int main(int argc, char** argv) {
                 return;
             }
             main_window.setWindowFilePath(file);
-            if (QFile::exists(file)) recent_files->add_file(file);
+            QString canon = QFileInfo(file).canonicalFilePath();
+            if (!canon.isEmpty()) recent_files->add_file(canon);
             if (size_label)
                 size_label->setText(QString("%1x%2")
                     .arg(img.width).arg(img.height));
@@ -284,8 +290,11 @@ int main(int argc, char** argv) {
         };
     recent_files = new RecentFileList(
         load_file, "recent_files", ui.menuOpen_Recent);
-    if (path && QFile::exists(path))
-        recent_files->add_file(QString::fromLocal8Bit(path));
+    if (path) {
+        QString canon = QFileInfo(QString::fromLocal8Bit(path))
+                            .canonicalFilePath();
+        if (!canon.isEmpty()) recent_files->add_file(canon);
+    }
     ui.actionOpen->setEnabled(true);
     QObject::connect(ui.actionOpen, &QAction::triggered,
         &main_window, [&] {
@@ -327,7 +336,15 @@ int main(int argc, char** argv) {
                     QString("image pixel = [%1, %2]")
                         .arg(px).arg(py), 2000);
             });
-        delete raster;
+        // Keep provisional raster as overlay until GL first
+        // frame swaps: no whole-window flicker.
+        raster->setParent(gl_widget->parentWidget());
+        raster->setGeometry(gl_widget->geometry());
+        raster->raise();
+        raster->show();
+        QObject::connect(gl_widget, &QOpenGLWidget::frameSwapped,
+            raster, [raster] { raster->deleteLater(); },
+            Qt::SingleShotConnection);
         mark("GL widget swapped in, interactable");
     };
     if (path) {
