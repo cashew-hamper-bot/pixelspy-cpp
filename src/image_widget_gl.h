@@ -65,7 +65,7 @@ protected:
         gl->glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 0,
                                   nullptr);
         gl->glEnableVertexAttribArray(1);
-        const float ttc[] = {0, 1, 1, 1, 0, 0, 1, 0};
+        const float ttc[] = {0, 0, 1, 0, 0, 1, 1, 1};
         GLuint vbo_ttc = 0;
         gl->glGenBuffers(1, &vbo_ttc);
         gl->glBindBuffer(GL_ARRAY_BUFFER, vbo_ttc);
