@@ -21,6 +21,7 @@ class ImageWidgetGL : public QOpenGLWidget {
 public:
     explicit ImageWidgetGL(QWidget* parent = nullptr)
         : QOpenGLWidget(parent) {
+        setMouseTracking(true);
         connect(this, &QOpenGLWidget::frameSwapped, this, [this] {
             if (++swap_count_ <= 6) {
                 char buf[64];
@@ -42,6 +43,7 @@ public:
     }
 signals:
     void painted();
+    void hover_pixel(int px, int py);
 
 protected:
     void initializeGL() override {
@@ -153,6 +155,16 @@ protected:
     }
 
 protected:
+    // Python _clamp_center: centre point stays on the image.
+    void clamp_pan() {
+        if (image_w_ <= 0) return;
+        double d = std::min(double(width()) / image_w_,
+                            double(height()) / image_h_) * zoom_;
+        double max_x = image_w_ * d / 2.0;
+        double max_y = image_h_ * d / 2.0;
+        pan_x_ = std::clamp(pan_x_, -max_x, max_x);
+        pan_y_ = std::clamp(pan_y_, -max_y, max_y);
+    }
     void wheelEvent(QWheelEvent* e) override {
         double factor = std::pow(1.10,
             e->angleDelta().y() / 120.0);
@@ -162,6 +174,7 @@ protected:
         zoom_ *= factor;  // no zoom cap, ever
         pan_x_ -= cx * (factor - 1.0);
         pan_y_ -= cy * (factor - 1.0);
+        clamp_pan();
         update();
     }
     void mousePressEvent(QMouseEvent* e) override {
@@ -172,10 +185,23 @@ protected:
         }
     }
     void mouseMoveEvent(QMouseEvent* e) override {
+        if (!dragging_ && image_w_ > 0) {
+            double d = std::min(double(width()) / image_w_,
+                                double(height()) / image_h_)
+                       * zoom_;
+            double px = (e->pos().x() - width() / 2.0 - pan_x_)
+                        / d + image_w_ / 2.0;
+            double py = (e->pos().y() - height() / 2.0 - pan_y_)
+                        / d + image_h_ / 2.0;
+            if (px >= 0 && px < image_w_ && py >= 0
+                && py < image_h_)
+                emit hover_pixel(int(px), int(py));
+        }
         if (dragging_) {
             pan_x_ += e->pos().x() - last_pos_.x();
             pan_y_ += e->pos().y() - last_pos_.y();
             last_pos_ = e->pos();
+            clamp_pan();
             update();
         }
     }

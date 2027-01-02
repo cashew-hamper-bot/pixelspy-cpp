@@ -60,6 +60,8 @@ RawGl load_raw_gl();
 #include <QImage>
 #include <QIcon>
 #include <QStyle>
+#include <QLabel>
+#include <QStatusBar>
 #include <QPainter>
 #include <QTimer>
 #include <QScreen>
@@ -230,6 +232,15 @@ int main(int argc, char** argv) {
     if (path)
         main_window.setWindowFilePath(
             QString::fromLocal8Bit(path));
+    if (path) {
+        auto* size_label = new QLabel(
+            QString("%1x%2").arg(decoded.width)
+                            .arg(decoded.height));
+        size_label->setMinimumWidth(60);
+        size_label->setAlignment(Qt::AlignRight
+                                 | Qt::AlignVCenter);
+        main_window.statusBar()->addPermanentWidget(size_label);
+    }
     raster->on_first_paint = [&] {
         if (exit_after_first_light) { app.exit(0); return; }
         auto* gl_widget = new ImageWidgetGL;
@@ -237,6 +248,12 @@ int main(int argc, char** argv) {
             gl_widget->set_image_data(std::move(decoded.pixels),
                 decoded.width, decoded.height);
         layout->replaceWidget(raster, gl_widget);
+        QObject::connect(gl_widget, &ImageWidgetGL::hover_pixel,
+            &main_window, [&main_window](int px, int py) {
+                main_window.statusBar()->showMessage(
+                    QString("image pixel = [%1, %2]")
+                        .arg(px).arg(py), 2000);
+            });
         delete raster;
         mark("GL widget swapped in, interactable");
     };
