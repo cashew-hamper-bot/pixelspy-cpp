@@ -185,6 +185,9 @@ target_compile_definitions(pixelspy PRIVATE
 add_executable(pixelspy_raster src/pixelspy_raster_main.cpp)
 target_link_libraries(pixelspy_raster PRIVATE jpeg_load
     Qt6::Widgets)
+add_executable(pixelspy_gl_builder src/gl_builder_main.cpp)
+target_link_libraries(pixelspy_gl_builder PRIVATE
+    Qt6::Widgets Qt6::OpenGLWidgets)
 add_executable(probe_noqt src/probe_main.cpp)
 add_executable(probe_qtcore src/probe_main.cpp)
 target_link_libraries(probe_qtcore PRIVATE Qt6::Core)
