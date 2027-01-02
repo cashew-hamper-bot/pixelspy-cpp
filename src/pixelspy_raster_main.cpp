@@ -48,6 +48,8 @@ int main(int argc, char** argv) {
         mark("decoded (loader thread)");
     });
     mark("loader started");
+    if (std::getenv("PIXELSPY_SHARE_GL"))
+        QCoreApplication::setAttribute(Qt::AA_ShareOpenGLContexts);
     QApplication app(argc, argv);
     mark("QApplication constructed");
     loader.join();
