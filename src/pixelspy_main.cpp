@@ -337,7 +337,8 @@ int main(int argc, char** argv) {
     // place.  Raster provisional caused whole-window flicker on
     // swap (green flash, window gone, red final; 2027-01-02).
     // PIXELSPY_RASTER_FIRST=1 restores provisional path.
-    if (!std::getenv("PIXELSPY_RASTER_FIRST")) {
+    if (!std::getenv("PIXELSPY_RASTER_FIRST")
+        && !std::getenv("PIXELSPY_TWO_WINDOWS")) {
         auto* gl_widget = new ImageWidgetGL;
         gl_widget_ptr = gl_widget;
         if (path)
@@ -357,6 +358,34 @@ int main(int argc, char** argv) {
     }
     raster->on_first_paint = [&] {
         if (exit_after_first_light) { app.exit(0); return; }
+        if (std::getenv("PIXELSPY_TWO_WINDOWS")) {
+            // Second MainWindow with GL, same geometry; hide
+            // raster window only after GL frameSwapped.
+            auto* win2 = new QMainWindow;
+            auto* ui2 = new Ui::MainWindow;
+            ui2->setupUi(win2);
+            auto* gl2 = new ImageWidgetGL;
+            gl_widget_ptr = gl2;
+            if (path)
+                gl2->set_image_data(std::move(decoded.pixels),
+                    decoded.width, decoded.height);
+            auto* ph2 = ui2->imageWidgetGL;
+            ph2->parentWidget()->layout()->replaceWidget(ph2, gl2);
+            delete ph2;
+            if (path)
+                win2->setWindowFilePath(
+                    QString::fromLocal8Bit(path));
+            win2->setGeometry(main_window.geometry());
+            QObject::connect(gl2,
+                &QOpenGLWidget::frameSwapped, win2,
+                [&main_window] {
+                    mark("GL window swapped, hiding raster window");
+                    main_window.hide();
+                }, Qt::SingleShotConnection);
+            win2->show();
+            mark("GL MainWindow shown (raster still up)");
+            return;
+        }
         auto* gl_widget = new ImageWidgetGL;
         gl_widget_ptr = gl_widget;
         if (path)
