@@ -58,8 +58,11 @@ RawGl load_raw_gl();
 #include <QApplication>
 #include <QMainWindow>
 #include <QImage>
+#include <QIcon>
 #include <QPainter>
 #include <QTimer>
+#include <QScreen>
+#include <QGuiApplication>
 #include <QWidget>
 #include <QSurfaceFormat>
 #include "shader_source.h"
@@ -146,7 +149,8 @@ protected:
         p.fillRect(rect(), QColor(128, 128, 128));  // python bg 0.5
         if (!image.isNull()) {
             QSize sz = image.size();
-            sz.scale(size(), Qt::KeepAspectRatio);
+            if (sz.width() > width() || sz.height() > height())
+                sz.scale(size(), Qt::KeepAspectRatio);  // never upscale
             QRect r(QPoint((width() - sz.width()) / 2,
                            (height() - sz.height()) / 2), sz);
             p.drawImage(r, image);
@@ -182,7 +186,16 @@ int main(int argc, char** argv) {
     fmt.setProfile(QSurfaceFormat::CoreProfile);
     QSurfaceFormat::setDefaultFormat(fmt);
     mark("before QApplication");
+#if defined(_WIN32)
+    // Python: -platform windows:darkmode=2 + fusion style, so
+    // Qt chrome (title/menu/tool/status) respects dark mode.
+    if (!std::getenv("QT_QPA_PLATFORM"))
+        qputenv("QT_QPA_PLATFORM", "windows:darkmode=2");
+#endif
     QApplication app(argc, argv);
+    QApplication::setStyle("fusion");
+    QApplication::setApplicationName("vimage")  // python app name;
+    app.setWindowIcon(QIcon(":/images/vimage2.ico"));
     mark("QApplication constructed");
     loader.join();
     if (path && !decoded.ok) return 1;
@@ -205,9 +218,11 @@ int main(int argc, char** argv) {
     auto* layout = placeholder->parentWidget()->layout();
     layout->replaceWidget(placeholder, raster);
     delete placeholder;
-    main_window.setWindowTitle(path
-        ? QString("PixelSpy - %1").arg(QString::fromLocal8Bit(path))
-        : QString("PixelSpy"));
+    // Qt built-in title: document name from window file path,
+    // like python setWindowFilePath.  No custom title label.
+    if (path)
+        main_window.setWindowFilePath(
+            QString::fromLocal8Bit(path));
     raster->on_first_paint = [&] {
         if (exit_after_first_light) { app.exit(0); return; }
         auto* gl_widget = new ImageWidgetGL;
@@ -218,6 +233,28 @@ int main(int argc, char** argv) {
         delete raster;
         mark("GL widget swapped in, interactable");
     };
+    if (path) {
+        // Size window around image at 100%, shrinking only to
+        // fit screen.  2x1: minimum window, image centred in
+        // grey.  40000x7: scale to screen width, minimum height.
+        QRect avail = QGuiApplication::primaryScreen()
+                          ->availableGeometry();
+        double scale = std::min({1.0,
+            avail.width() * 0.9 / decoded.width,
+            avail.height() * 0.9 / decoded.height});
+        int cw = int(decoded.width * scale);
+        int ch = int(decoded.height * scale);
+        QSize chrome = main_window.size()
+                       - main_window.centralWidget()->size();
+        main_window.resize(
+            std::max(640, cw + chrome.width()),
+            std::max(480, ch + chrome.height()));
+        char buf[96];
+        std::snprintf(buf, sizeof(buf),
+            "window sized %dx%d scale %.3f",
+            main_window.width(), main_window.height(), scale);
+        mark(buf);
+    }
     main_window.show();
     mark("MainWindow shown");
     return app.exec();
