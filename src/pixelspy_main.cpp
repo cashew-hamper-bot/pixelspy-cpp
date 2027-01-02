@@ -62,6 +62,7 @@ RawGl load_raw_gl();
 #include <QStyle>
 #include <QLabel>
 #include <QStatusBar>
+#include <QFile>
 #include <QFileDialog>
 #include <QMessageBox>
 #include <QToolButton>
@@ -95,6 +96,7 @@ RawGl load_raw_gl();
 #endif
 
 #include "image_widget_gl.h"
+#include "recent_file.h"
 #include "jpeg_load.h"
 #include "native_gl.h"
 
@@ -260,12 +262,10 @@ int main(int argc, char** argv) {
                 "<p><a href='https://github.com/cmbruns/PixelSpy'>Source code</a></p>"
                 "<p><b>Maintainer</b>: Christopher Bruns</p>");
         });
-    QObject::connect(ui.actionOpen, &QAction::triggered,
-        &main_window, [&] {
-            QString file = QFileDialog::getOpenFileName(
-                &main_window, "Open Image", QString(),
-                "Images (*.jpg *.jpeg);;All Files (*)");
-            if (file.isEmpty() || !gl_widget_ptr) return;
+    RecentFileList* recent_files = nullptr;
+    std::function<void(const QString&)> load_file =
+        [&](const QString& file) {
+            if (!gl_widget_ptr) return;
             DecodedImage img = load_jpeg_rgb(
                 file.toLocal8Bit().constData());
             if (!img.ok) {
@@ -274,12 +274,25 @@ int main(int argc, char** argv) {
                 return;
             }
             main_window.setWindowFilePath(file);
+            if (QFile::exists(file)) recent_files->add_file(file);
             if (size_label)
                 size_label->setText(QString("%1x%2")
                     .arg(img.width).arg(img.height));
             gl_widget_ptr->reset_view();
             gl_widget_ptr->set_image_data(
                 std::move(img.pixels), img.width, img.height);
+        };
+    recent_files = new RecentFileList(
+        load_file, "recent_files", ui.menuOpen_Recent);
+    if (path && QFile::exists(path))
+        recent_files->add_file(QString::fromLocal8Bit(path));
+    ui.actionOpen->setEnabled(true);
+    QObject::connect(ui.actionOpen, &QAction::triggered,
+        &main_window, [&] {
+            QString file = QFileDialog::getOpenFileName(
+                &main_window, "Open Image", QString(),
+                "Images (*.jpg *.jpeg);;All Files (*)");
+            if (!file.isEmpty()) load_file(file);
         });
     ui.actionZoom_In->setShortcuts(
         {QKeySequence(QKeySequence::ZoomIn),
