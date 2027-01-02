@@ -60,6 +60,8 @@ RawGl load_raw_gl();
 #include <QImage>
 #include <QPainter>
 #include <QTimer>
+#include <QScreen>
+#include <QGuiApplication>
 #include <QWidget>
 #include <QSurfaceFormat>
 #include "shader_source.h"
@@ -143,10 +145,11 @@ public:
 protected:
     void paintEvent(QPaintEvent*) override {
         QPainter p(this);
-        p.fillRect(rect(), Qt::black);
+        p.fillRect(rect(), QColor(128, 128, 128));  // python bg 0.5
         if (!image.isNull()) {
             QSize sz = image.size();
-            sz.scale(size(), Qt::KeepAspectRatio);
+            if (sz.width() > width() || sz.height() > height())
+                sz.scale(size(), Qt::KeepAspectRatio);  // never upscale
             QRect r(QPoint((width() - sz.width()) / 2,
                            (height() - sz.height()) / 2), sz);
             p.drawImage(r, image);
@@ -182,42 +185,72 @@ int main(int argc, char** argv) {
     fmt.setProfile(QSurfaceFormat::CoreProfile);
     QSurfaceFormat::setDefaultFormat(fmt);
     mark("before QApplication");
+#if defined(_WIN32)
+    // Python: -platform windows:darkmode=2 + fusion style, so
+    // Qt chrome (title/menu/tool/status) respects dark mode.
+    if (!std::getenv("QT_QPA_PLATFORM"))
+        qputenv("QT_QPA_PLATFORM", "windows:darkmode=2");
+#endif
     QApplication app(argc, argv);
+    QApplication::setStyle("fusion");
     mark("QApplication constructed");
     loader.join();
     if (path && !decoded.ok) return 1;
 
-    RasterWidget raster;
+    // Skeletal MainWindow from the start, like python PixelSpy:
+    // raster placeholder in the GL widget's slot, swap GL in
+    // after first light.  Costs setupUi before light; gains no
+    // window jump and surface-sync with python version.
+    QMainWindow main_window;
+    Ui::MainWindow ui;
+    ui.setupUi(&main_window);
+    mark("setupUi done");
+    RasterWidget* raster = new RasterWidget;
     if (path) {
-        raster.image = QImage(decoded.pixels.data(), decoded.width,
+        raster->image = QImage(decoded.pixels.data(), decoded.width,
             decoded.height, decoded.width * 3,
             QImage::Format_RGB888).copy();
-        raster.resize(decoded.width, decoded.height);
-    } else {
-        raster.resize(800, 600);
     }
-    raster.setWindowTitle(path
+    auto* placeholder = ui.imageWidgetGL;
+    auto* layout = placeholder->parentWidget()->layout();
+    layout->replaceWidget(placeholder, raster);
+    delete placeholder;
+    main_window.setWindowTitle(path
         ? QString("PixelSpy - %1").arg(QString::fromLocal8Bit(path))
         : QString("PixelSpy"));
-    QMainWindow* main_window = nullptr;
-    raster.on_first_paint = [&] {
+    raster->on_first_paint = [&] {
         if (exit_after_first_light) { app.exit(0); return; }
-        // Envelop GL after first light.
-        main_window = new QMainWindow;
-        Ui::MainWindow ui;
-        ui.setupUi(main_window);
-        mark("setupUi done");
+        auto* gl_widget = new ImageWidgetGL;
         if (path)
-            ui.imageWidgetGL->set_image_data(
-                std::move(decoded.pixels),
+            gl_widget->set_image_data(std::move(decoded.pixels),
                 decoded.width, decoded.height);
-        main_window->setWindowTitle(raster.windowTitle());
-        main_window->resize(900, 700);
-        main_window->show();
-        raster.hide();
-        mark("MainWindow enveloped, interactable");
+        layout->replaceWidget(raster, gl_widget);
+        delete raster;
+        mark("GL widget swapped in, interactable");
     };
-    raster.show();
-    mark("widget shown");
+    if (path) {
+        // Size window around image at 100%, shrinking only to
+        // fit screen.  2x1: minimum window, image centred in
+        // grey.  40000x7: scale to screen width, minimum height.
+        QRect avail = QGuiApplication::primaryScreen()
+                          ->availableGeometry();
+        double scale = std::min({1.0,
+            avail.width() * 0.9 / decoded.width,
+            avail.height() * 0.9 / decoded.height});
+        int cw = int(decoded.width * scale);
+        int ch = int(decoded.height * scale);
+        QSize chrome = main_window.size()
+                       - main_window.centralWidget()->size();
+        main_window.resize(
+            std::max(640, cw + chrome.width()),
+            std::max(480, ch + chrome.height()));
+        char buf[96];
+        std::snprintf(buf, sizeof(buf),
+            "window sized %dx%d scale %.3f",
+            main_window.width(), main_window.height(), scale);
+        mark(buf);
+    }
+    main_window.show();
+    mark("MainWindow shown");
     return app.exec();
 }
