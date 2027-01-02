@@ -35,8 +35,13 @@ public:
                         int w, int h) {
         pending_pixels_ = std::move(pixels);
         image_w_ = w; image_h_ = h;
+        texture_ = 0;  // re-upload on next paint
         update();
     }
+    void zoom_relative(double factor) {
+        zoom_ *= factor; clamp_pan(); update();
+    }
+    void reset_view() { zoom_ = 1.0; pan_x_ = pan_y_ = 0.0; update(); }
     void set_texture(unsigned int texture, int w, int h) {
         texture_ = texture; image_w_ = w; image_h_ = h;
         update();
