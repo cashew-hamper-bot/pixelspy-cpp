@@ -2,3 +2,4 @@ build/
 build_cmake/
 *.user
 .idea/
+/deploy_probe

@@ -194,7 +194,7 @@ int main(int argc, char** argv) {
 #endif
     QApplication app(argc, argv);
     QApplication::setStyle("fusion");
-    QApplication::setApplicationName("vimage")  // python app name;
+    QApplication::setApplicationName("vimage");  // python app name
     app.setWindowIcon(QIcon(":/images/vimage2.ico"));
     mark("QApplication constructed");
     loader.join();
