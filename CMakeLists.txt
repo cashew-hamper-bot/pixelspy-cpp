@@ -160,6 +160,9 @@ target_compile_definitions(pixelspy PRIVATE
     # A/B variant: QGuiApplication + QOpenGLWindow, no Widgets.
     # First light only; structure bolts on after.
     # Pre-main probes: same main, different DLL baggage.
+add_executable(pixelspy_raster src/pixelspy_raster_main.cpp)
+target_link_libraries(pixelspy_raster PRIVATE jpeg_load
+    Qt6::Widgets)
 add_executable(probe_noqt src/probe_main.cpp)
 add_executable(probe_qtcore src/probe_main.cpp)
 target_link_libraries(probe_qtcore PRIVATE Qt6::Core)
