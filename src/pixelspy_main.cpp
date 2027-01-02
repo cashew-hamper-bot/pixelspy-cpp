@@ -63,6 +63,7 @@ RawGl load_raw_gl();
 #include <QLabel>
 #include <QStatusBar>
 #include <QFile>
+#include <QDir>
 #include <QFileInfo>
 #include <QFileDialog>
 #include <QMessageBox>
@@ -263,8 +264,8 @@ int main(int argc, char** argv) {
                 "<p>version " PIXELSPY_VERSION "</p>"
                 "<p>git hash: <a href=https://github.com/cmbruns/pixelspy-cpp/tree/"
                 PIXELSPY_GIT_HASH ">" PIXELSPY_GIT_HASH "</a></p>"
-                "<p><a href='https://github.com/cmbruns/PixelSpy/issues/new/choose'>Report an issue</a></p>"
-                "<p><a href='https://github.com/cmbruns/PixelSpy'>Source code</a></p>"
+                "<p><a href='https://github.com/cmbruns/PixelSpyCpp/issues/new/choose'>Report an issue</a></p>"
+                "<p><a href='https://github.com/cmbruns/PixelSpyCpp'>Source code</a></p>"
                 "<p><b>Maintainer</b>: Christopher Bruns</p>");
         });
     RecentFileList* recent_files = nullptr;
@@ -280,7 +281,7 @@ int main(int argc, char** argv) {
             }
             main_window.setWindowFilePath(file);
             QString canon = QFileInfo(file).canonicalFilePath();
-            if (!canon.isEmpty()) recent_files->add_file(canon);
+            if (!canon.isEmpty()) recent_files->add_file(QDir::toNativeSeparators(canon));
             if (size_label)
                 size_label->setText(QString("%1x%2")
                     .arg(img.width).arg(img.height));
@@ -293,7 +294,7 @@ int main(int argc, char** argv) {
     if (path) {
         QString canon = QFileInfo(QString::fromLocal8Bit(path))
                             .canonicalFilePath();
-        if (!canon.isEmpty()) recent_files->add_file(canon);
+        if (!canon.isEmpty()) recent_files->add_file(QDir::toNativeSeparators(canon));
     }
     ui.actionOpen->setEnabled(true);
     QObject::connect(ui.actionOpen, &QAction::triggered,
