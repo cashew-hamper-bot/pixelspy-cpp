@@ -4,13 +4,14 @@ rem exe, Qt bin removed from PATH, then time first light.
 setlocal
 cd /d %~dp0..
 git pull
-cmake -S . -B build_cmake -G "Visual Studio 17 2022" -A x64
+cmake -S . -B build_cmake
 cmake --build build_cmake --config Release --target pixelspy_raster pixelspy
 if exist deploy_probe rmdir /s /q deploy_probe
 mkdir deploy_probe
 copy build_cmake\Release\pixelspy_raster.exe deploy_probe\
 copy build_cmake\Release\pixelspy.exe deploy_probe\
-for /d %%Q in (O:\Qt\6.*\msvc2022_64 C:\Qt\6.*\msvc2022_64) do set QTDIR=%%Q
+for /f "delims=" %%Q in ('dir /b /ad O:\Qt\6.* 2^>nul') do set QTDIR=O:\Qt\%%Q\msvc2022_64
+if not defined QTDIR for /f "delims=" %%Q in ('dir /b /ad C:\Qt\6.* 2^>nul') do set QTDIR=C:\Qt\%%Q\msvc2022_64
 echo Qt: %QTDIR%
 %QTDIR%\bin\windeployqt.exe --release --no-translations deploy_probe\pixelspy_raster.exe
 %QTDIR%\bin\windeployqt.exe --release --no-translations deploy_probe\pixelspy.exe

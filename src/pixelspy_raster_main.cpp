@@ -1,7 +1,7 @@
 // Raster first-light probe: QApplication + QWidget QImage paint,
 // no OpenGL anywhere.  Tests whether nomacs/XnView ~350 ms is
 // "Qt without GL context creation".
-#include "image_widget_gl.h"  // mark()
+#include "timing.h"
 #include "jpeg_load.h"
 
 #include <QApplication>
