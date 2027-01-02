@@ -20,6 +20,9 @@ rem Strip Qt from PATH for timing runs
 set PATH=%PATH:O:\Qt\6.8.3\msvc2022_64\bin;=%
 cd scripts
 python time_first_light.py ..\deploy_probe\pixelspy_raster.exe "%CD%\..\test\hopper.jpg" > %TEMP%\deploy_time.log 2>&1
+set PIXELSPY_SHARE_GL=1
+python time_first_light.py ..\deploy_probe\pixelspy_raster.exe "%CD%\..\test\hopper.jpg" >> %TEMP%\deploy_time.log 2>&1
+set PIXELSPY_SHARE_GL=
 python time_first_light.py ..\deploy_probe\pixelspy.exe "%CD%\..\test\hopper.jpg" >> %TEMP%\deploy_time.log 2>&1
 type %TEMP%\deploy_time.log
 clip < %TEMP%\deploy_time.log
