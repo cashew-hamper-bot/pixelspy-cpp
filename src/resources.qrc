@@ -5,5 +5,6 @@
     <file alias="box_icon.png">images/box_icon.png</file>
     <file alias="zoom_in.png">images/zoom_in.png</file>
     <file alias="zoom_out.png">images/zoom_out.png</file>
+      <file alias="vimage2.ico">images/vimage2.ico</file>
   </qresource>
 </RCC>
