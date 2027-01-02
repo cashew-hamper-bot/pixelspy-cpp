@@ -50,21 +50,30 @@ protected:
             QOpenGLFunctions_4_1_Core>(context());
         program_ = gl->glCreateProgram();
         gl->glAttachShader(program_, compile_shader(
-            gl, {"letterbox.vert"}, GL_VERTEX_SHADER));
+            gl, {"tile_rect.vert"}, GL_VERTEX_SHADER));
         gl->glAttachShader(program_, compile_shader(
-            gl, {"letterbox.frag"}, GL_FRAGMENT_SHADER));
+            gl, {"shared.frag", "tile_rect.frag"}, GL_FRAGMENT_SHADER));
         gl->glLinkProgram(program_);
-        const float quad[] = {-1, -1, 1, -1, -1, 1, 1, 1};
+        // One tile per image for now: vp_opx = image corners,
+        // vp_ttc = texture corners (y flipped: row 0 at top).
         gl->glGenVertexArrays(1, &vao_);
         gl->glBindVertexArray(vao_);
-        GLuint vbo = 0;
-        gl->glGenBuffers(1, &vbo);
-        gl->glBindBuffer(GL_ARRAY_BUFFER, vbo);
-        gl->glBufferData(GL_ARRAY_BUFFER, sizeof(quad), quad,
-                         GL_STATIC_DRAW);
-        gl->glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0,
+        gl->glGenBuffers(1, &vbo_opx_);
+        gl->glBindBuffer(GL_ARRAY_BUFFER, vbo_opx_);
+        gl->glBufferData(GL_ARRAY_BUFFER, 8 * sizeof(float),
+                         nullptr, GL_DYNAMIC_DRAW);
+        gl->glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 0,
                                   nullptr);
-        gl->glEnableVertexAttribArray(0);
+        gl->glEnableVertexAttribArray(1);
+        const float ttc[] = {0, 1, 1, 1, 0, 0, 1, 0};
+        GLuint vbo_ttc = 0;
+        gl->glGenBuffers(1, &vbo_ttc);
+        gl->glBindBuffer(GL_ARRAY_BUFFER, vbo_ttc);
+        gl->glBufferData(GL_ARRAY_BUFFER, sizeof(ttc), ttc,
+                         GL_STATIC_DRAW);
+        gl->glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, 0,
+                                  nullptr);
+        gl->glEnableVertexAttribArray(2);
         mark("initializeGL: shaders+vao done");
     }
 
@@ -97,16 +106,32 @@ protected:
                          * zoom_;
         if (texture_) {
             gl->glUseProgram(program_);
-            float sx = float(image_w_ * disp_scale / width());
-            float sy = float(image_h_ * disp_scale / height());
-            gl->glUniform2f(gl->glGetUniformLocation(
-                program_, "view_scale"), sx, sy);
-            gl->glUniform2f(gl->glGetUniformLocation(
-                program_, "view_offset"),
-                float(2.0 * pan_x_ / width()),
-                float(-2.0 * pan_y_ / height()));
+            float opx[] = {0, 0, float(image_w_), 0,
+                           0, float(image_h_),
+                           float(image_w_), float(image_h_)};
+            gl->glBindBuffer(GL_ARRAY_BUFFER, vbo_opx_);
+            gl->glBufferData(GL_ARRAY_BUFFER, sizeof(opx), opx,
+                             GL_DYNAMIC_DRAW);
+            double d = disp_scale;
+            float a = float(2.0 * d / width());
+            float b = float(-2.0 * d / height());
+            float tx = float(-image_w_ / 2.0 * a
+                             + 2.0 * pan_x_ / width());
+            float ty = float(image_h_ * d / height()
+                             - 2.0 * pan_y_ / height());
+            float ndc_X_opx[9] = {a, 0, 0, 0, b, 0, tx, ty, 1};
+            gl->glUniformMatrix3fv(gl->glGetUniformLocation(
+                program_, "ndc_X_opx"), 1, GL_FALSE, ndc_X_opx);
+            QColor bgc = palette().color(backgroundRole());
+            gl->glUniform4f(gl->glGetUniformLocation(
+                program_, "background_color"),
+                bgc.redF(), bgc.greenF(), bgc.blueF(), 1.0f);
+            gl->glUniform1f(gl->glGetUniformLocation(
+                program_, "opx_scale_qwn"), float(1.0 / d));
+            gl->glUniform1i(gl->glGetUniformLocation(
+                program_, "pixel_filter"), 2);  // FILTER_CATROM
             gl->glUniform1i(
-                gl->glGetUniformLocation(program_, "tex"), 0);
+                gl->glGetUniformLocation(program_, "tile"), 0);
             gl->glActiveTexture(GL_TEXTURE0);
             gl->glBindTexture(GL_TEXTURE_2D, texture_);
             gl->glBindVertexArray(vao_);
@@ -172,6 +197,7 @@ private:
     int image_h_ = 0;
     GLuint program_ = 0;
     GLuint vao_ = 0;
+    GLuint vbo_opx_ = 0;
     bool painted_once_ = false;
     int paint_count_ = 0;
     int swap_count_ = 0;
