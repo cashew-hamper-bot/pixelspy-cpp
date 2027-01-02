@@ -1,0 +1,9 @@
+<RCC>
+  <qresource prefix="/images">
+    <file alias="next_icon.png">images/next_icon.png</file>
+    <file alias="previous_icon.png">images/previous_icon.png</file>
+    <file alias="box_icon.png">images/box_icon.png</file>
+    <file alias="zoom_in.png">images/zoom_in.png</file>
+    <file alias="zoom_out.png">images/zoom_out.png</file>
+  </qresource>
+</RCC>
