@@ -19,6 +19,7 @@
 #include <semaphore>
 #include <algorithm>
 #include <thread>
+#include <functional>
 
 // Raw GL entry points, loaded at runtime: Windows SDK ships only
 // GL 1.1 headers (no glcorearb.h), so declare the few functions
@@ -56,6 +57,10 @@ RawGl load_raw_gl();
 
 #include <QApplication>
 #include <QMainWindow>
+#include <QImage>
+#include <QPainter>
+#include <QTimer>
+#include <QWidget>
 #include <QSurfaceFormat>
 #include "shader_source.h"
 #include <QFontDatabase>
@@ -125,80 +130,53 @@ RawGl load_raw_gl() {
     return gl;
 }
 
+
+// Raster first light: AA_ShareOpenGLContexts costs ~355 ms in
+// QApplication ctor (global share context creation, measured
+// 2027-01-01: raster 213 ms vs raster+share 543 ms).  So no
+// shared GL before first light: paint QImage raster, then
+// envelop GL widget in MainWindow after light.
+class RasterWidget : public QWidget {
+public:
+    QImage image;
+    std::function<void()> on_first_paint;
+protected:
+    void paintEvent(QPaintEvent*) override {
+        QPainter p(this);
+        p.fillRect(rect(), Qt::black);
+        if (!image.isNull()) {
+            QSize sz = image.size();
+            sz.scale(size(), Qt::KeepAspectRatio);
+            QRect r(QPoint((width() - sz.width()) / 2,
+                           (height() - sz.height()) / 2), sz);
+            p.drawImage(r, image);
+        }
+        if (!painted_) {
+            painted_ = true;
+            mark("raster first paint (first light)");
+            if (on_first_paint)
+                QTimer::singleShot(0, this, on_first_paint);
+        }
+    }
+private:
+    bool painted_ = false;
+};
+
 int main(int argc, char** argv) {
     pixelspy_timing::entry() = Clock::now();
     std::setvbuf(stderr, nullptr, _IONBF, BUFSIZ);
     const char* path = argc > 1 ? argv[1] : nullptr;
     const bool exit_after_first_light =
         std::getenv("PIXELSPY_EXIT_AFTER_FIRST_LIGHT") != nullptr;
-
     mark("main entry");
-    NativeGlContext native;
-    unsigned int texture = 0;
-    bool loader_ok = false;
-    std::binary_semaphore qt_ready{0};
-    void* share_handle = nullptr;
-    void* qt_display = nullptr;
-    int image_w = 0, image_h = 0;
+    DecodedImage decoded;
     std::thread loader([&] {
-#if defined(_WIN32) && defined(PIXELSPY_QT_PLUGIN_DIR)
-        // Preload platform plugin in parallel with QApplication
-        // construction: page in qwindows.dll + Qt6OpenGL early.
-        if (std::getenv("PIXELSPY_PRELOAD_QT")) {
-            LoadLibraryA(PIXELSPY_QT_PLUGIN_DIR
-                         "/platforms/qwindows.dll");
-            LoadLibraryA("Qt6OpenGL.dll");
-            mark("Qt plugin preloaded (loader)");
+        if (path) {
+            decoded = load_jpeg_rgb(path);
+            mark("decoded (loader thread)");
         }
-#endif
-        if (!path) { loader_ok = true; return; }
-        DecodedImage image = load_jpeg_rgb(path);
-        image_w = image.width; image_h = image.height;
-        mark("decoded (loader thread)");
-        if (!image.ok) return;
-        // Native context shares with Qt's global share context at
-        // the GLX/WGL level.  Creating it before QApplication and
-        // adopting via fromNative failed on GLX (drawable creation
-        // on a foreign Display); sharing the native handle works
-        // and still keeps context creation + texture push in the
-        // loader thread, parallel with widget construction.
-        qt_ready.acquire();
-        native = native_gl_create_and_make_current(share_handle,
-                                                   qt_display);
-        mark("native context current (loader)");
-        if (!native.ok) return;
-        RawGl gl = load_raw_gl();
-        if (!gl.GenTextures || !gl.TexImage2D || !gl.FenceSync) {
-            std::fprintf(stderr, "raw GL entry points missing\n");
-            return;
-        }
-        gl.GenTextures(1, &texture);
-        gl.BindTexture(GL_TEXTURE_2D, texture);
-        gl.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER,
-                        GL_LINEAR);
-        gl.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER,
-                        GL_LINEAR);
-        gl.PixelStorei(GL_UNPACK_ALIGNMENT, 1);
-        gl.TexImage2D(GL_TEXTURE_2D, 0, GL_RGB, image.width,
-                     image.height, 0, GL_RGB, GL_UNSIGNED_BYTE,
-                     image.pixels.data());
-        GLsync fence =
-            gl.FenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
-        gl.Flush();
-        gl.ClientWaitSync(fence, GL_SYNC_FLUSH_COMMANDS_BIT,
-                         GL_TIMEOUT_IGNORED);
-        gl.DeleteSync(fence);
-        gl.BindTexture(GL_TEXTURE_2D, 0);
-        gl.Finish();
-        mark("texture pushed (loader, native GL)");
-        native_gl_done_current(native);
-        loader_ok = true;
     });
     mark("loader started");
-
-    QCoreApplication::setAttribute(Qt::AA_ShareOpenGLContexts);
-    // OpenGL 4.1 core, same as python PixelSpy (macOS ceiling,
-    // GLSL #version 410 in glsl/).
     QSurfaceFormat fmt;
     fmt.setVersion(4, 1);
     fmt.setProfile(QSurfaceFormat::CoreProfile);
@@ -206,97 +184,40 @@ int main(int argc, char** argv) {
     mark("before QApplication");
     QApplication app(argc, argv);
     mark("QApplication constructed");
-    std::fprintf(stderr, "  platform: %s, font families: %lld\n",
-        qPrintable(QGuiApplication::platformName()),
-        (long long)QFontDatabase::families().size());
-    mark("platform + font database probed");
-#if defined(__linux__)
-    if (auto* iface = QOpenGLContext::globalShareContext()
-            ->nativeInterface<QNativeInterface::QGLXContext>())
-        share_handle = iface->nativeContext();
-    if (auto* x11 = app.nativeInterface<
-            QNativeInterface::QX11Application>())
-        qt_display = x11->display();
-#elif defined(_WIN32)
-    if (auto* iface = QOpenGLContext::globalShareContext()
-            ->nativeInterface<QNativeInterface::QWGLContext>())
-        share_handle = iface->nativeContext();
-#endif
-    qt_ready.release();
-
     loader.join();
-    if (!loader_ok) return 1;
-    if (!path) {
-        ImageWidgetGL widget;
-        widget.setWindowTitle("PixelSpy");
-        widget.resize(800, 600);
-        widget.show();
-        mark("first light (no image)");
-        if (exit_after_first_light) return 0;
-        return app.exec();
-    }
+    if (path && !decoded.ok) return 1;
 
-    // No fromNative adoption: the native context already shares
-    // with Qt's global share context at the GLX/WGL level, so the
-    // texture is visible to any widget context in that group.
-    // (Adoption failed on Windows: QWindowsGLContext could not
-    // describe the hidden window's pixel format.)
-    QOpenGLContext* adopted =
-        QOpenGLContext::globalShareContext();
-    ImageWidgetGL widget;
-    widget.resize(517, 606);
-    // Widget context shares with the adopted native context via
-    // the global share group: make adopted the global share.
-    // (AA_ShareOpenGLContexts + setShareContext on a context that
-    // then creates the widget's group.)
-    QOpenGLContext main_context;
-    main_context.setShareContext(adopted);
-    main_context.setFormat(adopted->format());
-    if (!main_context.create()) {
-        std::fprintf(stderr, "main context create failed\n");
-        return 1;
+    RasterWidget raster;
+    if (path) {
+        raster.image = QImage(decoded.pixels.data(), decoded.width,
+            decoded.height, decoded.width * 3,
+            QImage::Format_RGB888).copy();
+        raster.resize(decoded.width, decoded.height);
+    } else {
+        raster.resize(800, 600);
     }
-    mark("main QOpenGLContext in share group");
-
-    widget.setWindowTitle(
-        QString("PixelSpy - %1").arg(QString::fromLocal8Bit(path)));
+    raster.setWindowTitle(path
+        ? QString("PixelSpy - %1").arg(QString::fromLocal8Bit(path))
+        : QString("PixelSpy"));
     QMainWindow* main_window = nullptr;
-    QObject::connect(&widget, &ImageWidgetGL::painted, &app, [&] {
-        mark("first paint (pre-envelop)");
+    raster.on_first_paint = [&] {
         if (exit_after_first_light) { app.exit(0); return; }
-    }, Qt::QueuedConnection);
-    // Envelop only after first frame actually swaps to screen:
-    // enveloping on paint preempts the swap, screen stays grey
-    // until post-envelop swap (~190 ms later).  First light
-    // should be pre-envelop.
-    bool enveloped = false;
-    QObject::connect(&widget, &QOpenGLWidget::frameSwapped, &app, [&] {
-        if (enveloped || exit_after_first_light) return;
-        enveloped = true;
-        mark("first light (frame swapped, pre-envelop)");
-        // Golden path complete: now envelop the GL widget in the
-        // MainWindow from vimage.ui.  Reparenting recreates the
-        // widget context; the texture lives in the share group
-        // and survives.  Interactable from here on.
+        // Envelop GL after first light.
         main_window = new QMainWindow;
         Ui::MainWindow ui;
         ui.setupUi(main_window);
         mark("setupUi done");
-        auto* placeholder = ui.imageWidgetGL;
-        auto* layout = placeholder->parentWidget()->layout();
-        layout->replaceWidget(placeholder, &widget);
-        delete placeholder;
-        main_window->setWindowTitle(widget.windowTitle());
+        if (path)
+            ui.imageWidgetGL->set_image_data(
+                std::move(decoded.pixels),
+                decoded.width, decoded.height);
+        main_window->setWindowTitle(raster.windowTitle());
         main_window->resize(900, 700);
-        mark("widget reparented");
         main_window->show();
+        raster.hide();
         mark("MainWindow enveloped, interactable");
-    }, Qt::QueuedConnection);
-
-    widget.set_texture(texture, image_w, image_h);
-    widget.show();
+    };
+    raster.show();
     mark("widget shown");
-
     return app.exec();
 }
-
