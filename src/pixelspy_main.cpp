@@ -157,6 +157,16 @@ public:
 protected:
     void paintEvent(QPaintEvent*) override {
         QPainter p(this);
+        if (std::getenv("PIXELSPY_DEBUG_VIEWS")) {
+            p.fillRect(rect(), Qt::green);
+            if (!painted_) {
+                painted_ = true;
+                mark("raster first paint (first light, GREEN)");
+                if (on_first_paint)
+                    QTimer::singleShot(0, this, on_first_paint);
+            }
+            return;
+        }
         p.fillRect(rect(), palette().color(backgroundRole()));
         if (!image.isNull()) {
             QSize sz = image.size();
