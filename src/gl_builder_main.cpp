@@ -12,22 +12,22 @@
 using pixelspy_timing::mark;
 int main(int argc, char** argv) {
     pixelspy_timing::entry() = std::chrono::steady_clock::now();
-    QApplication app(argc, argv);
-    mark("QApplication constructed");
     QCoreApplication::setAttribute(Qt::AA_ShareOpenGLContexts);
-    mark("AA_ShareOpenGLContexts set after QApplication");
+    QApplication app(argc, argv);
+    mark("QApplication constructed (AA share before)");
+    auto* surf = new QOffscreenSurface;
+    surf->create();
+    mark("offscreen surface created (gui thread)");
     QThread builder;
     QObject worker;
     worker.moveToThread(&builder);
-    QObject::connect(&builder, &QThread::started, &worker, [] {
+    QObject::connect(&builder, &QThread::started, &worker, [surf] {
         mark("builder thread started");
         QOpenGLContext ctx;
         ctx.setShareContext(QOpenGLContext::globalShareContext());
-        QOffscreenSurface surf;
-        surf.create();
         bool ok = ctx.create();
         mark(ok ? "builder context created" : "builder FAILED");
-        if (ok && ctx.makeCurrent(&surf))
+        if (ok && ctx.makeCurrent(surf))
             mark("builder context current");
     });
     builder.start();
