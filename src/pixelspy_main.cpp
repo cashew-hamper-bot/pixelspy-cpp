@@ -59,6 +59,7 @@ RawGl load_raw_gl();
 #include <QMainWindow>
 #include <QImage>
 #include <QIcon>
+#include <QStyle>
 #include <QPainter>
 #include <QTimer>
 #include <QScreen>
@@ -146,7 +147,7 @@ public:
 protected:
     void paintEvent(QPaintEvent*) override {
         QPainter p(this);
-        p.fillRect(rect(), QColor(128, 128, 128));  // python bg 0.5
+        p.fillRect(rect(), palette().color(backgroundRole()));
         if (!image.isNull()) {
             QSize sz = image.size();
             if (sz.width() > width() || sz.height() > height())
@@ -208,6 +209,10 @@ int main(int argc, char** argv) {
     Ui::MainWindow ui;
     ui.setupUi(&main_window);
     mark("setupUi done");
+    ui.actionOpen->setIcon(main_window.style()->standardIcon(
+        QStyle::SP_DialogOpenButton));
+    ui.actionSave_As->setIcon(main_window.style()->standardIcon(
+        QStyle::SP_DialogSaveButton));
     RasterWidget* raster = new RasterWidget;
     if (path) {
         raster->image = QImage(decoded.pixels.data(), decoded.width,
@@ -234,25 +239,27 @@ int main(int argc, char** argv) {
         mark("GL widget swapped in, interactable");
     };
     if (path) {
-        // Size window around image at 100%, shrinking only to
-        // fit screen.  2x1: minimum window, image centred in
-        // grey.  40000x7: scale to screen width, minimum height.
+        // Intelligent initial size, good for browsing: image at
+        // 100% if it fits, else scaled to fit available screen.
+        // Packed in at least one dimension: central widget is
+        // exactly the scaled image, no minimum forcing margins
+        // (2x1 gets a small window; menus may overflow width).
         QRect avail = QGuiApplication::primaryScreen()
                           ->availableGeometry();
+        int chrome_h = ui.menubar->sizeHint().height()
+                     + ui.toolBar->sizeHint().height()
+                     + ui.statusbar->sizeHint().height();
         double scale = std::min({1.0,
-            avail.width() * 0.9 / decoded.width,
-            avail.height() * 0.9 / decoded.height});
-        int cw = int(decoded.width * scale);
-        int ch = int(decoded.height * scale);
-        QSize chrome = main_window.size()
-                       - main_window.centralWidget()->size();
-        main_window.resize(
-            std::max(640, cw + chrome.width()),
-            std::max(480, ch + chrome.height()));
-        char buf[96];
+            double(avail.width()) / decoded.width,
+            double(avail.height() - chrome_h) / decoded.height});
+        int cw = std::max(1, int(decoded.width * scale));
+        int ch = std::max(1, int(decoded.height * scale));
+        main_window.resize(cw, ch + chrome_h);
+        char buf[128];
         std::snprintf(buf, sizeof(buf),
-            "window sized %dx%d scale %.3f",
-            main_window.width(), main_window.height(), scale);
+            "window sized %dx%d scale %.3f avail %dx%d chrome_h %d",
+            main_window.width(), main_window.height(), scale,
+            avail.width(), avail.height(), chrome_h);
         mark(buf);
     }
     main_window.show();

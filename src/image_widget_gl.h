@@ -2,6 +2,7 @@
 // ImageWidgetGL: the OpenGL image view.  Name matches the
 // promoted widget in ui/vimage.ui (adopted from python PixelSpy).
 #include <QOpenGLWidget>
+#include <QColor>
 #include <QOpenGLFunctions_4_1_Core>
 #include <QOpenGLVersionFunctionsFactory>
 #include "shader_compile.h"
@@ -68,7 +69,8 @@ protected:
         auto* gl = QOpenGLVersionFunctionsFactory::get<
             QOpenGLFunctions_4_1_Core>(context());
         gl->glViewport(0, 0, width(), height());
-        gl->glClearColor(0.5f, 0.5f, 0.5f, 1.0f);  // python bg
+        QColor bg = palette().color(backgroundRole());
+        gl->glClearColor(bg.redF(), bg.greenF(), bg.blueF(), 1.0f);
         gl->glClear(GL_COLOR_BUFFER_BIT);
         if (!texture_ && !pending_pixels_.empty()) {
             gl->glGenTextures(1, &texture_);
