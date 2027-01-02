@@ -194,7 +194,10 @@ int main(int argc, char** argv) {
 #endif
     QApplication app(argc, argv);
     QApplication::setStyle("fusion");
-    QApplication::setApplicationName("vimage");  // python app name
+    // Python vmg/app.py exactly:
+    QApplication::setOrganizationName("rotatingpenguin.com");
+    QApplication::setApplicationName("vimage");
+    QApplication::setApplicationDisplayName("PixelSpy");
     app.setWindowIcon(QIcon(":/images/vimage2.ico"));
     mark("QApplication constructed");
     loader.join();

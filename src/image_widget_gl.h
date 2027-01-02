@@ -3,6 +3,9 @@
 // promoted widget in ui/vimage.ui (adopted from python PixelSpy).
 #include <QOpenGLWidget>
 #include <QColor>
+#include <QMouseEvent>
+#include <QWheelEvent>
+#include <cmath>
 #include <QOpenGLFunctions_4_1_Core>
 #include <QOpenGLVersionFunctionsFactory>
 #include "shader_compile.h"
@@ -87,17 +90,21 @@ protected:
             pending_pixels_.shrink_to_fit();
             mark("texture uploaded (main thread, post-light)");
         }
-        if (texture_ && image_w_ > 0 && image_h_ > 0) {
-            // Letterbox: largest aspect-preserving viewport.
-            double scale = std::min(double(width()) / image_w_,
-                double(height()) / image_h_);
-            int vw = int(image_w_ * scale);
-            int vh = int(image_h_ * scale);
-            gl->glViewport((width() - vw) / 2,
-                           (height() - vh) / 2, vw, vh);
-        }
+        double disp_scale = 1.0;
+        if (texture_ && image_w_ > 0 && image_h_ > 0)
+            disp_scale = std::min(double(width()) / image_w_,
+                                  double(height()) / image_h_)
+                         * zoom_;
         if (texture_) {
             gl->glUseProgram(program_);
+            float sx = float(image_w_ * disp_scale / width());
+            float sy = float(image_h_ * disp_scale / height());
+            gl->glUniform2f(gl->glGetUniformLocation(
+                program_, "view_scale"), sx, sy);
+            gl->glUniform2f(gl->glGetUniformLocation(
+                program_, "view_offset"),
+                float(2.0 * pan_x_ / width()),
+                float(-2.0 * pan_y_ / height()));
             gl->glUniform1i(
                 gl->glGetUniformLocation(program_, "tex"), 0);
             gl->glActiveTexture(GL_TEXTURE0);
@@ -120,7 +127,45 @@ protected:
         }
     }
 
+protected:
+    void wheelEvent(QWheelEvent* e) override {
+        double factor = std::pow(1.10,
+            e->angleDelta().y() / 120.0);
+        // Anchor image point under cursor.
+        double cx = e->position().x() - width() / 2.0 - pan_x_;
+        double cy = e->position().y() - height() / 2.0 - pan_y_;
+        zoom_ *= factor;  // no zoom cap, ever
+        pan_x_ -= cx * (factor - 1.0);
+        pan_y_ -= cy * (factor - 1.0);
+        update();
+    }
+    void mousePressEvent(QMouseEvent* e) override {
+        if (e->button() == Qt::LeftButton) {
+            dragging_ = true;
+            last_pos_ = e->pos();
+            setCursor(Qt::ClosedHandCursor);
+        }
+    }
+    void mouseMoveEvent(QMouseEvent* e) override {
+        if (dragging_) {
+            pan_x_ += e->pos().x() - last_pos_.x();
+            pan_y_ += e->pos().y() - last_pos_.y();
+            last_pos_ = e->pos();
+            update();
+        }
+    }
+    void mouseReleaseEvent(QMouseEvent*) override {
+        dragging_ = false;
+        setCursor(Qt::ArrowCursor);
+    }
+    void mouseDoubleClickEvent(QMouseEvent*) override {
+        zoom_ = 1.0; pan_x_ = pan_y_ = 0.0; update();
+    }
 private:
+    double zoom_ = 1.0;
+    double pan_x_ = 0.0, pan_y_ = 0.0;
+    bool dragging_ = false;
+    QPoint last_pos_;
     unsigned int texture_ = 0;
     std::vector<unsigned char> pending_pixels_;
     int image_w_ = 0;
