@@ -7,6 +7,8 @@
 #include "shader_compile.h"
 #include "timing.h"
 #include <algorithm>
+#include <utility>
+#include <vector>
 #include <cstdio>
 #include <cstdlib>
 #include <chrono>
@@ -23,6 +25,12 @@ public:
                 mark(buf);
             }
         });
+    }
+    void set_image_data(std::vector<unsigned char> pixels,
+                        int w, int h) {
+        pending_pixels_ = std::move(pixels);
+        image_w_ = w; image_h_ = h;
+        update();
     }
     void set_texture(unsigned int texture, int w, int h) {
         texture_ = texture; image_w_ = w; image_h_ = h;
@@ -62,6 +70,21 @@ protected:
         gl->glViewport(0, 0, width(), height());
         gl->glClearColor(0.1f, 0.1f, 0.1f, 1.0f);
         gl->glClear(GL_COLOR_BUFFER_BIT);
+        if (!texture_ && !pending_pixels_.empty()) {
+            gl->glGenTextures(1, &texture_);
+            gl->glBindTexture(GL_TEXTURE_2D, texture_);
+            gl->glTexParameteri(GL_TEXTURE_2D,
+                GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+            gl->glTexParameteri(GL_TEXTURE_2D,
+                GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+            gl->glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+            gl->glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, image_w_,
+                image_h_, 0, GL_RGB, GL_UNSIGNED_BYTE,
+                pending_pixels_.data());
+            pending_pixels_.clear();
+            pending_pixels_.shrink_to_fit();
+            mark("texture uploaded (main thread, post-light)");
+        }
         if (texture_ && image_w_ > 0 && image_h_ > 0) {
             // Letterbox: largest aspect-preserving viewport.
             double scale = std::min(
@@ -98,6 +121,7 @@ protected:
 
 private:
     unsigned int texture_ = 0;
+    std::vector<unsigned char> pending_pixels_;
     int image_w_ = 0;
     int image_h_ = 0;
     GLuint program_ = 0;
