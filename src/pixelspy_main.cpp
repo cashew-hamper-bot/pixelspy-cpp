@@ -333,6 +333,28 @@ int main(int argc, char** argv) {
                 ui.toolBar->widgetForAction(a)))
             b->setAutoRepeat(true);
     }
+    // GL-first (default): window shown only with GL widget in
+    // place.  Raster provisional caused whole-window flicker on
+    // swap (green flash, window gone, red final; 2027-01-02).
+    // PIXELSPY_RASTER_FIRST=1 restores provisional path.
+    if (!std::getenv("PIXELSPY_RASTER_FIRST")) {
+        auto* gl_widget = new ImageWidgetGL;
+        gl_widget_ptr = gl_widget;
+        if (path)
+            gl_widget->set_image_data(std::move(decoded.pixels),
+                decoded.width, decoded.height);
+        layout->replaceWidget(raster, gl_widget);
+        delete raster;
+        QObject::connect(gl_widget, &ImageWidgetGL::hover_pixel,
+            &main_window, [&main_window](int px, int py) {
+                main_window.statusBar()->showMessage(
+                    QString("image pixel = [%1, %2]")
+                        .arg(px).arg(py), 2000);
+            });
+        QObject::connect(gl_widget, &QOpenGLWidget::frameSwapped,
+            &main_window, [] { mark("GL first frameSwapped"); },
+            Qt::SingleShotConnection);
+    }
     raster->on_first_paint = [&] {
         if (exit_after_first_light) { app.exit(0); return; }
         auto* gl_widget = new ImageWidgetGL;
