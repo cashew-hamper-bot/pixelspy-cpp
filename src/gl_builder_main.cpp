@@ -9,8 +9,9 @@
 #include <QThread>
 #include <cstdio>
 #include "timing.h"
+using pixelspy_timing::mark;
 int main(int argc, char** argv) {
-    pixelspy_timing::entry() = Clock::now();
+    pixelspy_timing::entry() = std::chrono::steady_clock::now();
     QApplication app(argc, argv);
     mark("QApplication constructed");
     QCoreApplication::setAttribute(Qt::AA_ShareOpenGLContexts);
