@@ -187,37 +187,38 @@ int main(int argc, char** argv) {
     loader.join();
     if (path && !decoded.ok) return 1;
 
-    RasterWidget raster;
+    // Skeletal MainWindow from the start, like python PixelSpy:
+    // raster placeholder in the GL widget's slot, swap GL in
+    // after first light.  Costs setupUi before light; gains no
+    // window jump and surface-sync with python version.
+    QMainWindow main_window;
+    Ui::MainWindow ui;
+    ui.setupUi(&main_window);
+    mark("setupUi done");
+    RasterWidget* raster = new RasterWidget;
     if (path) {
-        raster.image = QImage(decoded.pixels.data(), decoded.width,
+        raster->image = QImage(decoded.pixels.data(), decoded.width,
             decoded.height, decoded.width * 3,
             QImage::Format_RGB888).copy();
-        raster.resize(decoded.width, decoded.height);
-    } else {
-        raster.resize(800, 600);
     }
-    raster.setWindowTitle(path
+    auto* placeholder = ui.imageWidgetGL;
+    auto* layout = placeholder->parentWidget()->layout();
+    layout->replaceWidget(placeholder, raster);
+    delete placeholder;
+    main_window.setWindowTitle(path
         ? QString("PixelSpy - %1").arg(QString::fromLocal8Bit(path))
         : QString("PixelSpy"));
-    QMainWindow* main_window = nullptr;
-    raster.on_first_paint = [&] {
+    raster->on_first_paint = [&] {
         if (exit_after_first_light) { app.exit(0); return; }
-        // Envelop GL after first light.
-        main_window = new QMainWindow;
-        Ui::MainWindow ui;
-        ui.setupUi(main_window);
-        mark("setupUi done");
+        auto* gl_widget = new ImageWidgetGL;
         if (path)
-            ui.imageWidgetGL->set_image_data(
-                std::move(decoded.pixels),
+            gl_widget->set_image_data(std::move(decoded.pixels),
                 decoded.width, decoded.height);
-        main_window->setWindowTitle(raster.windowTitle());
-        main_window->resize(900, 700);
-        main_window->show();
-        raster.hide();
-        mark("MainWindow enveloped, interactable");
+        layout->replaceWidget(raster, gl_widget);
+        delete raster;
+        mark("GL widget swapped in, interactable");
     };
-    raster.show();
-    mark("widget shown");
+    main_window.show();
+    mark("MainWindow shown");
     return app.exec();
 }
