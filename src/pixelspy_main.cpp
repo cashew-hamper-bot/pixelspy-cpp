@@ -62,6 +62,9 @@ RawGl load_raw_gl();
 #include <QStyle>
 #include <QLabel>
 #include <QStatusBar>
+#include <QFileDialog>
+#include <QMessageBox>
+#include <QToolButton>
 #include <QPainter>
 #include <QTimer>
 #include <QScreen>
@@ -232,8 +235,9 @@ int main(int argc, char** argv) {
     if (path)
         main_window.setWindowFilePath(
             QString::fromLocal8Bit(path));
+    QLabel* size_label = nullptr;
     if (path) {
-        auto* size_label = new QLabel(
+        size_label = new QLabel(
             QString("%1x%2").arg(decoded.width)
                             .arg(decoded.height));
         size_label->setMinimumWidth(60);
@@ -241,9 +245,65 @@ int main(int argc, char** argv) {
                                  | Qt::AlignVCenter);
         main_window.statusBar()->addPermanentWidget(size_label);
     }
+    ImageWidgetGL* gl_widget_ptr = nullptr;
+
+    // Open / Exit / About / toolbar zoom (python actions)
+    QObject::connect(ui.actionExit, &QAction::triggered,
+                     &app, &QApplication::quit);
+    ui.actionExit->setShortcut(QKeySequence::Quit);
+    ui.actionOpen->setShortcut(QKeySequence::Open);
+    QObject::connect(ui.actionAbout, &QAction::triggered,
+        &main_window, [&main_window] {
+            QMessageBox::information(&main_window, "About",
+                "<H2>PixelSpy Image Viewer</H2>"
+                "<p><a href='https://github.com/cmbruns/PixelSpy/issues/new/choose'>Report an issue</a></p>"
+                "<p><a href='https://github.com/cmbruns/PixelSpy'>Source code</a></p>"
+                "<p><b>Maintainer</b>: Christopher Bruns</p>");
+        });
+    QObject::connect(ui.actionOpen, &QAction::triggered,
+        &main_window, [&] {
+            QString file = QFileDialog::getOpenFileName(
+                &main_window, "Open Image", QString(),
+                "Images (*.jpg *.jpeg);;All Files (*)");
+            if (file.isEmpty() || !gl_widget_ptr) return;
+            DecodedImage img = load_jpeg_rgb(
+                file.toLocal8Bit().constData());
+            if (!img.ok) {
+                main_window.statusBar()->showMessage(
+                    "Could not load " + file, 5000);
+                return;
+            }
+            main_window.setWindowFilePath(file);
+            if (size_label)
+                size_label->setText(QString("%1x%2")
+                    .arg(img.width).arg(img.height));
+            gl_widget_ptr->reset_view();
+            gl_widget_ptr->set_image_data(
+                std::move(img.pixels), img.width, img.height);
+        });
+    ui.actionZoom_In->setShortcuts(
+        {QKeySequence(QKeySequence::ZoomIn),
+         QKeySequence("Ctrl+=")});
+    ui.actionZoom_Out->setShortcut(QKeySequence::ZoomOut);
+    QObject::connect(ui.actionZoom_In, &QAction::triggered,
+        &main_window, [&] {
+            if (gl_widget_ptr) gl_widget_ptr->zoom_relative(1.10);
+        });
+    QObject::connect(ui.actionZoom_Out, &QAction::triggered,
+        &main_window, [&] {
+            if (gl_widget_ptr)
+                gl_widget_ptr->zoom_relative(1.0 / 1.10);
+        });
+    // Long press continuous zoom: auto-repeat toolbar buttons
+    for (QAction* a : {ui.actionZoom_In, ui.actionZoom_Out}) {
+        if (auto* b = qobject_cast<QToolButton*>(
+                ui.toolBar->widgetForAction(a)))
+            b->setAutoRepeat(true);
+    }
     raster->on_first_paint = [&] {
         if (exit_after_first_light) { app.exit(0); return; }
         auto* gl_widget = new ImageWidgetGL;
+        gl_widget_ptr = gl_widget;
         if (path)
             gl_widget->set_image_data(std::move(decoded.pixels),
                 decoded.width, decoded.height);
