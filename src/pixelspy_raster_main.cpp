@@ -20,7 +20,7 @@ public:
 protected:
     void paintEvent(QPaintEvent*) override {
         QPainter p(this);
-        p.fillRect(rect(), Qt::black);
+        p.fillRect(rect(), QColor(128, 128, 128));  // python bg 0.5
         if (!image.isNull()) {
             QSize s = image.size();
             s.scale(size(), Qt::KeepAspectRatio);
