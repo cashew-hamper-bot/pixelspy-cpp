@@ -89,9 +89,8 @@ protected:
         }
         if (texture_ && image_w_ > 0 && image_h_ > 0) {
             // Letterbox: largest aspect-preserving viewport.
-            double scale = std::min({1.0,  // never upscale
-                double(width()) / image_w_,
-                double(height()) / image_h_});
+            double scale = std::min(double(width()) / image_w_,
+                double(height()) / image_h_);
             int vw = int(image_w_ * scale);
             int vh = int(image_h_ * scale);
             gl->glViewport((width() - vw) / 2,

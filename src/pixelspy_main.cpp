@@ -150,8 +150,7 @@ protected:
         p.fillRect(rect(), palette().color(backgroundRole()));
         if (!image.isNull()) {
             QSize sz = image.size();
-            if (sz.width() > width() || sz.height() > height())
-                sz.scale(size(), Qt::KeepAspectRatio);  // never upscale
+            sz.scale(size(), Qt::KeepAspectRatio);
             QRect r(QPoint((width() - sz.width()) / 2,
                            (height() - sz.height()) / 2), sz);
             p.drawImage(r, image);
@@ -239,27 +238,40 @@ int main(int argc, char** argv) {
         mark("GL widget swapped in, interactable");
     };
     if (path) {
-        // Intelligent initial size, good for browsing: image at
-        // 100% if it fits, else scaled to fit available screen.
-        // Packed in at least one dimension: central widget is
-        // exactly the scaled image, no minimum forcing margins
-        // (2x1 gets a small window; menus may overflow width).
+        // Initial window shape rules (negotiable):
+        // - image fits exactly in one dimension of image area
+        // - image area >= 150x150, <= 90% of screen
+        // - image area aspect ratio in [1.1, 1.5]
+        // - 100% zoom if rules allow
         QRect avail = QGuiApplication::primaryScreen()
                           ->availableGeometry();
         int chrome_h = ui.menubar->sizeHint().height()
                      + ui.toolBar->sizeHint().height()
                      + ui.statusbar->sizeHint().height();
-        double scale = std::min({1.0,
-            double(avail.width()) / decoded.width,
-            double(avail.height() - chrome_h) / decoded.height});
-        int cw = std::max(1, int(decoded.width * scale));
-        int ch = std::max(1, int(decoded.height * scale));
-        main_window.resize(cw, ch + chrome_h);
-        char buf[128];
+        double max_w = avail.width() * 0.9;
+        double max_h = (avail.height() - chrome_h) * 0.9;
+        // Start at 100%, adjust area aspect into [1.1, 1.5] by
+        // widening/heightening (extra space is background).
+        double area_w = decoded.width;
+        double area_h = decoded.height;
+        if (area_w / area_h < 1.1) area_w = area_h * 1.1;
+        if (area_w / area_h > 1.5) area_h = area_w / 1.5;
+        // Scale area down to fit 90% screen, preserving aspect.
+        double fit = std::min({1.0, max_w / area_w,
+                               max_h / area_h});
+        area_w *= fit; area_h *= fit;
+        // Minimum 150, preserving aspect where possible.
+        if (area_w < 150) { area_h *= 150 / area_w; area_w = 150; }
+        if (area_h < 150) { area_w *= 150 / area_h; area_h = 150; }
+        if (area_w / area_h > 1.5) area_w = area_h * 1.5;
+        if (area_w / area_h < 1.1) area_h = area_w / 1.1;
+        main_window.resize(int(area_w),
+                           int(area_h) + chrome_h);
+        char buf[160];
         std::snprintf(buf, sizeof(buf),
-            "window sized %dx%d scale %.3f avail %dx%d chrome_h %d",
-            main_window.width(), main_window.height(), scale,
-            avail.width(), avail.height(), chrome_h);
+            "window %dx%d area %.0fx%.0f aspect %.2f fit %.3f",
+            main_window.width(), main_window.height(),
+            area_w, area_h, area_w / area_h, fit);
         mark(buf);
     }
     main_window.show();
