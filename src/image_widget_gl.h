@@ -91,6 +91,11 @@ protected:
         QColor bg = palette().color(backgroundRole());
         gl->glClearColor(bg.redF(), bg.greenF(), bg.blueF(), 1.0f);
         gl->glClear(GL_COLOR_BUFFER_BIT);
+        if (std::getenv("PIXELSPY_DEBUG_VIEWS")) {
+            gl->glClearColor(1.0f, 0.0f, 0.0f, 1.0f);
+            gl->glClear(GL_COLOR_BUFFER_BIT);
+            return;
+        }
         if (!texture_ && !pending_pixels_.empty()) {
             gl->glGenTextures(1, &texture_);
             gl->glBindTexture(GL_TEXTURE_2D, texture_);
