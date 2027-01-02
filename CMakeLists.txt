@@ -1,9 +1,27 @@
 cmake_minimum_required(VERSION 3.16)
-project(PixelSpyCpp LANGUAGES C CXX)
+project(PixelSpyCpp VERSION 2.0.0 LANGUAGES C CXX)
+set(PIXELSPY_VERSION "2.0.0a")
 
 # C++ PixelSpy, built one piece at a time with (python)PixelSpy as
 # the north star.  Dependencies we build ourselves (libjpeg-turbo);
 # Qt is consumed as official prebuilt binaries, never built here.
+
+# Version + git hash baked in at compile time (no assume-unchanged
+# file): cmake/version.h.in -> build/version.h, regenerated when
+# HEAD moves.
+find_package(Git QUIET)
+add_custom_command(
+  OUTPUT ${CMAKE_BINARY_DIR}/version.h
+  COMMAND ${CMAKE_COMMAND}
+    -DPIXELSPY_VERSION=${PIXELSPY_VERSION}
+    -DGIT_EXECUTABLE=${GIT_EXECUTABLE}
+    -DSOURCE_DIR=${CMAKE_SOURCE_DIR}
+    -DOUTPUT=${CMAKE_BINARY_DIR}/version.h
+    -P ${CMAKE_SOURCE_DIR}/cmake/version.cmake
+  DEPENDS ${CMAKE_SOURCE_DIR}/cmake/version.cmake
+          ${CMAKE_SOURCE_DIR}/.git/HEAD
+  COMMENT "Baking version and git hash")
+add_custom_target(pixelspy_version DEPENDS ${CMAKE_BINARY_DIR}/version.h)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -142,7 +160,10 @@ add_custom_command(OUTPUT ${_glsl_embedded}
 add_executable(pixelspy src/pixelspy_main.cpp src/resources.qrc src/native_gl.cpp
                    src/image_widget_gl.h src/recent_file.h src/shader_compile.h
                    src/shader_source.h
-                   src/ui/vimage.ui ${_glsl_embedded})
+                   src/ui/vimage.ui ${_glsl_embedded}
+                   ${CMAKE_BINARY_DIR}/version.h)
+add_dependencies(pixelspy pixelspy_version)
+target_include_directories(pixelspy PRIVATE ${CMAKE_BINARY_DIR})
 target_compile_definitions(pixelspy PRIVATE
   $<$<CONFIG:Release>:PIXELSPY_EMBED_SHADERS>)
 target_include_directories(pixelspy PRIVATE
