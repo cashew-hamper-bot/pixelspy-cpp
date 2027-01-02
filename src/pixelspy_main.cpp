@@ -338,7 +338,8 @@ int main(int argc, char** argv) {
     // swap (green flash, window gone, red final; 2027-01-02).
     // PIXELSPY_RASTER_FIRST=1 restores provisional path.
     if (!std::getenv("PIXELSPY_RASTER_FIRST")
-        && !std::getenv("PIXELSPY_TWO_WINDOWS")) {
+        && !std::getenv("PIXELSPY_TWO_WINDOWS")
+        && !std::getenv("PIXELSPY_TINY_GL")) {
         auto* gl_widget = new ImageWidgetGL;
         gl_widget_ptr = gl_widget;
         if (path)
@@ -358,6 +359,27 @@ int main(int argc, char** argv) {
     }
     raster->on_first_paint = [&] {
         if (exit_after_first_light) { app.exit(0); return; }
+        if (std::getenv("PIXELSPY_TINY_GL")) {
+            // 1x1 GL widget in same window; context initializes
+            // while raster stays full-size.  Then swap sizes.
+            auto* gl2 = new ImageWidgetGL(&main_window);
+            gl_widget_ptr = gl2;
+            if (path)
+                gl2->set_image_data(std::move(decoded.pixels),
+                    decoded.width, decoded.height);
+            gl2->setGeometry(0, 0, 1, 1);
+            gl2->show();
+            mark("tiny 1x1 GL widget shown");
+            QObject::connect(gl2, &QOpenGLWidget::frameSwapped,
+                &main_window, [&, gl2] {
+                    mark("tiny GL swapped, promoting to full");
+                    layout->replaceWidget(raster, gl2);
+                    delete raster;
+                    gl2->setGeometry(raster ? gl2->geometry()
+                                            : gl2->geometry());
+                }, Qt::SingleShotConnection);
+            return;
+        }
         if (std::getenv("PIXELSPY_TWO_WINDOWS")) {
             // Second MainWindow with GL, same geometry; hide
             // raster window only after GL frameSwapped.
